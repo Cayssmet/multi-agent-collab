@@ -34,6 +34,24 @@ foreach ($item in $requiredItems) {
     }
 }
 
+$manifestPath = Join-Path $sourceRoot "plugin.json"
+$manifest = [System.IO.File]::ReadAllText($manifestPath, $utf8NoBom) | ConvertFrom-Json
+$pluginName = if ($manifest.PSObject.Properties["name"] -and $manifest.name) { [string]$manifest.name } else { "agy-dsh-collab" }
+$pluginVersion = if ($manifest.PSObject.Properties["version"] -and $manifest.version) { [string]$manifest.version } else { "<unknown>" }
+
+$prevVersion = $null
+$destManifest = Join-Path $PluginDir "plugin.json"
+if (Test-Path -LiteralPath $destManifest) {
+    try {
+        $prevManifest = [System.IO.File]::ReadAllText($destManifest, $utf8NoBom) | ConvertFrom-Json
+        if ($prevManifest.PSObject.Properties["version"] -and $prevManifest.version) {
+            $prevVersion = [string]$prevManifest.version
+        }
+    } catch {
+        $prevVersion = "<unreadable>"
+    }
+}
+
 if (-not (Test-Path -LiteralPath $PluginDir)) {
     New-Item -ItemType Directory -Path $PluginDir -Force | Out-Null
 }
@@ -44,12 +62,22 @@ if (Test-Path -LiteralPath $destSkills) {
     Remove-Item -LiteralPath $destSkills -Recurse -Force
 }
 
-Copy-Item -LiteralPath (Join-Path $sourceRoot "plugin.json") -Destination (Join-Path $PluginDir "plugin.json") -Force
+Copy-Item -LiteralPath $manifestPath -Destination $destManifest -Force
 Copy-Item -LiteralPath (Join-Path $sourceRoot "README.md") -Destination (Join-Path $PluginDir "README.md") -Force
+$changelogSrc = Join-Path $sourceRoot "CHANGELOG.md"
+if (Test-Path -LiteralPath $changelogSrc) {
+    Copy-Item -LiteralPath $changelogSrc -Destination (Join-Path $PluginDir "CHANGELOG.md") -Force
+}
 Copy-Item -LiteralPath (Join-Path $sourceRoot "skills") -Destination $destSkills -Recurse -Force
 
 Write-Output "=== Installed Antigravity Plugin ==="
-Write-Output "Plugin Name : agy-dsh-collab"
+Write-Output "Plugin Name : $pluginName"
+Write-Output "Version     : $pluginVersion"
+if ($prevVersion) {
+    Write-Output "Previous    : $prevVersion"
+} else {
+    Write-Output "Status      : fresh install"
+}
 Write-Output "Source      : $sourceRoot"
 Write-Output "Destination : $PluginDir"
 Write-Output ""
