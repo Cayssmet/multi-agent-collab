@@ -1,11 +1,11 @@
 {
-  "name": "agy-dsh-collab",
-  "displayName": "Antigravity + DSH Collab",
-  "version": "1.2.0",
-  "description": "Multi-agent Coordinator + Executor workflow allowing Antigravity to plan, scope task orders, dispatch DeepSeek Harness (DSH) headless runs, and verify concise reports across any workspace.",
+  "name": "multi-agent-collab",
+  "displayName": "Multi-Agent Collab",
+  "version": "2.0.0",
+  "description": "Multi-session, multi-agent Coordinator + Executor framework for Antigravity, DeepSeek Harness (DSH), Claude Code, Codex, and Gemini CLI with directory locking, relay API GUI, and token-saving verification.",
   "suggestedPrompts": [
     "Initialize _collab multi-agent collaboration in this workspace",
-    "Draft a scoped task order and dispatch it to DSH headless",
-    "Review the latest DSH report and update _collab/STATUS.md"
+    "Claim directory locks and dispatch a scoped task order to DSH or another agent",
+    "Check active session locks, review reports, and update _collab/STATUS.md"
   ]
 }

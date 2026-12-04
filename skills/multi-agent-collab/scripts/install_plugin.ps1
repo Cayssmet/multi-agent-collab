@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $false)]
-    [string]$PluginDir = (Join-Path $env:USERPROFILE ".gemini\config\plugins\agy-dsh-collab"),
+    [string]$PluginDir = (Join-Path $env:USERPROFILE ".gemini\config\plugins\multi-agent-collab"),
 
     [Parameter(Mandatory = $false)]
     [switch]$Uninstall
@@ -24,7 +24,8 @@ if ($Uninstall) {
     exit 0
 }
 
-$sourceRoot = $PSScriptRoot
+# Repo root is 3 levels above skills/multi-agent-collab/scripts/
+$sourceRoot = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
 $requiredItems = @("plugin.json", "README.md", "skills")
 foreach ($item in $requiredItems) {
     $src = Join-Path $sourceRoot $item
@@ -36,7 +37,7 @@ foreach ($item in $requiredItems) {
 
 $manifestPath = Join-Path $sourceRoot "plugin.json"
 $manifest = [System.IO.File]::ReadAllText($manifestPath, $utf8NoBom) | ConvertFrom-Json
-$pluginName = if ($manifest.PSObject.Properties["name"] -and $manifest.name) { [string]$manifest.name } else { "agy-dsh-collab" }
+$pluginName = if ($manifest.PSObject.Properties["name"] -and $manifest.name) { [string]$manifest.name } else { "multi-agent-collab" }
 $pluginVersion = if ($manifest.PSObject.Properties["version"] -and $manifest.version) { [string]$manifest.version } else { "<unknown>" }
 
 $prevVersion = $null
@@ -56,24 +57,34 @@ if (-not (Test-Path -LiteralPath $PluginDir)) {
     New-Item -ItemType Directory -Path $PluginDir -Force | Out-Null
 }
 
-# Copy skills in-place rather than deleting the watched skills directory handle
 $destSkills = Join-Path $PluginDir "skills"
 if (-not (Test-Path -LiteralPath $destSkills)) {
     New-Item -ItemType Directory -Path $destSkills -Force | Out-Null
 }
 
-Copy-Item -LiteralPath $manifestPath -Destination $destManifest -Force
-Copy-Item -LiteralPath (Join-Path $sourceRoot "README.md") -Destination (Join-Path $PluginDir "README.md") -Force
-$changelogSrc = Join-Path $sourceRoot "CHANGELOG.md"
-if (Test-Path -LiteralPath $changelogSrc) {
-    Copy-Item -LiteralPath $changelogSrc -Destination (Join-Path $PluginDir "CHANGELOG.md") -Force
+# Copy root package files
+foreach ($rootFile in @("plugin.json", "README.md", "CHANGELOG.md", "LICENSE", "install.cmd", "gui.cmd")) {
+    $srcFile = Join-Path $sourceRoot $rootFile
+    if (Test-Path -LiteralPath $srcFile) {
+        Copy-Item -LiteralPath $srcFile -Destination (Join-Path $PluginDir $rootFile) -Force
+    }
 }
-$guiLauncherSrc = Join-Path $sourceRoot "launch_gui.cmd"
-if (Test-Path -LiteralPath $guiLauncherSrc) {
-    Copy-Item -LiteralPath $guiLauncherSrc -Destination (Join-Path $PluginDir "launch_gui.cmd") -Force
-}
+
+# Copy skills in-place to avoid watcher handle lock errors while Antigravity is running
 Get-ChildItem -LiteralPath (Join-Path $sourceRoot "skills") | ForEach-Object {
     Copy-Item -LiteralPath $_.FullName -Destination $destSkills -Recurse -Force
+}
+
+# Best-effort cleanup of legacy agy-dsh-collab plugin directory
+$legacyDir = Join-Path $env:USERPROFILE ".gemini\config\plugins\agy-dsh-collab"
+$legacyStatus = $null
+if (($legacyDir -ne $PluginDir) -and (Test-Path -LiteralPath $legacyDir)) {
+    try {
+        Remove-Item -LiteralPath $legacyDir -Recurse -Force
+        $legacyStatus = "Removed legacy plugin folder: $legacyDir"
+    } catch {
+        $legacyStatus = "Legacy plugin folder still in use ($legacyDir); disable or uninstall [agy-dsh-collab](customization://agy-dsh-collab) in Customizations."
+    }
 }
 
 Write-Output "=== Installed Antigravity Plugin ==="
@@ -86,7 +97,10 @@ if ($prevVersion) {
 }
 Write-Output "Source      : $sourceRoot"
 Write-Output "Destination : $PluginDir"
+Write-Output "GUI Config  : $(Join-Path $PluginDir 'gui.cmd')"
+if ($legacyStatus) {
+    Write-Output "Migration   : $legacyStatus"
+}
 Write-Output ""
-Write-Output "GUI Config  : $(Join-Path $PluginDir 'launch_gui.cmd')"
 Write-Output "Antigravity discovers ~/.gemini/config/plugins/ automatically."
-Write-Output "Manage it via link: [agy-dsh-collab](customization://agy-dsh-collab)"
+Write-Output "Manage it via link: [multi-agent-collab](customization://multi-agent-collab)"

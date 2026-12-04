@@ -1,6 +1,9 @@
 _collab/logs/
+_collab/sessions/
 _collab/dsh_session.json
 _collab/tmp/
+dist/
+*.zip
 .env
 .env.*
 *.log

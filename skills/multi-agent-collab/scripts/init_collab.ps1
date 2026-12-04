@@ -48,8 +48,10 @@ $collabDir = Join-Path $resolvedTarget "_collab"
 $tasksDir = Join-Path $collabDir "tasks"
 $reportsDir = Join-Path $collabDir "reports"
 $logsDir = Join-Path $collabDir "logs"
+$stateDir = Join-Path $collabDir "state"
+$sessionsDir = Join-Path $collabDir "sessions"
 
-foreach ($dir in @($collabDir, $tasksDir, $reportsDir, $logsDir)) {
+foreach ($dir in @($collabDir, $tasksDir, $reportsDir, $logsDir, $stateDir, $sessionsDir)) {
     if (-not (Test-Path -LiteralPath $dir)) {
         New-Item -ItemType Directory -Path $dir -Force | Out-Null
     }
@@ -59,6 +61,7 @@ $fileMap = @(
     @{ Template = "AGENTS.md";               Dest = (Join-Path $resolvedTarget "AGENTS.md") },
     @{ Template = "STATUS.md";               Dest = (Join-Path $collabDir "STATUS.md") },
     @{ Template = "HANDOFF_LOG.md";          Dest = (Join-Path $collabDir "HANDOFF_LOG.md") },
+    @{ Template = "REGISTRY.json";           Dest = (Join-Path $collabDir "REGISTRY.json") },
     @{ Template = "TEMPLATE.md";             Dest = (Join-Path $tasksDir "TEMPLATE.md") },
     @{ Template = "T-000_context_export.md"; Dest = (Join-Path $tasksDir "T-000_context_export.md") },
     @{ Template = "reports_README.md";       Dest = (Join-Path $reportsDir "README.md") }
@@ -94,15 +97,33 @@ foreach ($entry in $fileMap) {
 }
 
 if ($IncludeGeminiRule) {
-    $runDshSrc = Join-Path $PSScriptRoot "run_dsh.ps1"
-    $runDshDest = Join-Path $collabDir "run_dsh.ps1"
-    if ((Test-Path -LiteralPath $runDshDest) -and (-not $Force)) {
-        Write-Output "[SKIP] $runDshDest (already exists; use -Force to overwrite)"
-        [void]$skipped.Add($runDshDest)
-    } else {
-        Copy-Item -LiteralPath $runDshSrc -Destination $runDshDest -Force
-        Write-Output "[OK]   $runDshDest"
-        [void]$created.Add($runDshDest)
+    $standaloneScripts = @("dispatch.ps1", "lock_manager.ps1", "run_dsh.ps1")
+    foreach ($scriptName in $standaloneScripts) {
+        $src = Join-Path $PSScriptRoot $scriptName
+        $dest = Join-Path $collabDir $scriptName
+        if ((Test-Path -LiteralPath $dest) -and (-not $Force)) {
+            Write-Output "[SKIP] $dest (already exists; use -Force to overwrite)"
+            [void]$skipped.Add($dest)
+        } else {
+            Copy-Item -LiteralPath $src -Destination $dest -Force
+            Write-Output "[OK]   $dest"
+            [void]$created.Add($dest)
+        }
+    }
+    $destAdapters = Join-Path $collabDir "adapters"
+    if (-not (Test-Path -LiteralPath $destAdapters)) {
+        New-Item -ItemType Directory -Path $destAdapters -Force | Out-Null
+    }
+    Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot "adapters") -File | ForEach-Object {
+        $adDest = Join-Path $destAdapters $_.Name
+        if ((Test-Path -LiteralPath $adDest) -and (-not $Force)) {
+            Write-Output "[SKIP] $adDest (already exists; use -Force to overwrite)"
+            [void]$skipped.Add($adDest)
+        } else {
+            Copy-Item -LiteralPath $_.FullName -Destination $adDest -Force
+            Write-Output "[OK]   $adDest"
+            [void]$created.Add($adDest)
+        }
     }
 }
 
@@ -122,11 +143,11 @@ if ($FixWindowsAcl) {
 }
 
 Write-Output ""
-Write-Output "=== Collab Bootstrap Summary ==="
+Write-Output "=== Multi-Agent Collab Bootstrap Summary ==="
 Write-Output "Workspace : $resolvedTarget"
 Write-Output "Project   : $ProjectName"
 Write-Output "Created   : $($created.Count)"
 Write-Output "Skipped   : $($skipped.Count)"
 Write-Output ""
-Write-Output "Next (optional, if you already have DSH GUI history for this project):"
-Write-Output 'Paste into DSH GUI: "Please execute _collab/tasks/T-000_context_export.md strictly, update _collab/STATUS.md, write _collab/reports/T-000_report.md, and append _collab/HANDOFF_LOG.md."'
+Write-Output "Next (optional, if you already have DSH/Agent GUI history for this project):"
+Write-Output 'Paste into GUI: "Please execute _collab/tasks/T-000_context_export.md strictly, update _collab/STATUS.md (or _collab/state/<session>.md if concurrent), write _collab/reports/T-000_report.md, and append _collab/HANDOFF_LOG.md."'

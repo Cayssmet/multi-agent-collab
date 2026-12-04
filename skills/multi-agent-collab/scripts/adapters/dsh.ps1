@@ -23,13 +23,14 @@ param(
     [string]$SessionId,
 
     [Parameter(Mandatory = $false)]
-    [string]$DshCmd,
+    [Alias("DshCmd")]
+    [string]$Executable,
 
     [Parameter(Mandatory = $false)]
     [string]$Endpoint,
 
     [Parameter(Mandatory = $false)]
-    [string]$EndpointConfig = (Join-Path $env:USERPROFILE ".dsh\agy-dsh-collab-endpoints.json"),
+    [string]$EndpointConfig = (Join-Path $env:USERPROFILE ".dsh\multi-agent-endpoints.json"),
 
     [Parameter(Mandatory = $false)]
     [string]$PatchFile,
@@ -60,10 +61,8 @@ function Resolve-DshExecutable {
             return (Resolve-Path -LiteralPath $ExplicitCmd).Path
         }
         $explicitLookup = Get-Command $ExplicitCmd -ErrorAction SilentlyContinue
-        if ($explicitLookup) {
-            return $explicitLookup.Source
-        }
-        throw "Specified -DshCmd not found: $ExplicitCmd"
+        if ($explicitLookup) { return $explicitLookup.Source }
+        throw "Specified DSH executable not found: $ExplicitCmd"
     }
 
     if (-not [string]::IsNullOrWhiteSpace($env:DSH_CMD)) {
@@ -71,17 +70,12 @@ function Resolve-DshExecutable {
             return (Resolve-Path -LiteralPath $env:DSH_CMD).Path
         }
         $envLookup = Get-Command $env:DSH_CMD -ErrorAction SilentlyContinue
-        if ($envLookup) {
-            return $envLookup.Source
-        }
+        if ($envLookup) { return $envLookup.Source }
     }
 
     $pathCmd = Get-Command dsh -ErrorAction SilentlyContinue
-    if ($pathCmd) {
-        return $pathCmd.Source
-    }
+    if ($pathCmd) { return $pathCmd.Source }
 
-    # Auto-discover via Windows Uninstall Registry (handles custom install locations without PATH)
     try {
         $regPaths = @(
             "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*",
@@ -94,24 +88,18 @@ function Resolve-DshExecutable {
         foreach ($entry in $entries) {
             if ($entry.PSObject.Properties["InstallLocation"] -and -not [string]::IsNullOrWhiteSpace($entry.InstallLocation)) {
                 $regCandidate = Join-Path $entry.InstallLocation.Trim('"') "resources\runtime\cli\bin\dsh.cmd"
-                if (Test-Path -LiteralPath $regCandidate) {
-                    return $regCandidate
-                }
+                if (Test-Path -LiteralPath $regCandidate) { return $regCandidate }
             }
             if ($entry.PSObject.Properties["DisplayIcon"] -and -not [string]::IsNullOrWhiteSpace($entry.DisplayIcon)) {
                 $iconExe = ($entry.DisplayIcon -replace ',\d+$', '').Trim().Trim('"')
                 if (-not [string]::IsNullOrWhiteSpace($iconExe)) {
                     $iconDir = Split-Path -Parent $iconExe
                     $regCandidate = Join-Path $iconDir "resources\runtime\cli\bin\dsh.cmd"
-                    if (Test-Path -LiteralPath $regCandidate) {
-                        return $regCandidate
-                    }
+                    if (Test-Path -LiteralPath $regCandidate) { return $regCandidate }
                 }
             }
         }
-    } catch {
-        # Registry lookup is best-effort; fall back to default paths
-    }
+    } catch {}
 
     $candidates = @()
     if (-not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
@@ -120,14 +108,11 @@ function Resolve-DshExecutable {
     if (-not [string]::IsNullOrWhiteSpace($env:ProgramFiles)) {
         $candidates += (Join-Path $env:ProgramFiles "DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd")
     }
-
     foreach ($candidate in $candidates) {
-        if (Test-Path -LiteralPath $candidate) {
-            return $candidate
-        }
+        if (Test-Path -LiteralPath $candidate) { return $candidate }
     }
 
-    throw "DSH CLI not found. Install 'dsh' into PATH via DeepSeek Harness ('Manage dsh command...'), set `$env:DSH_CMD, or pass -DshCmd <path-to-dsh.cmd>."
+    throw "DSH CLI not found. Install 'dsh' into PATH via DeepSeek Harness ('Manage dsh command...'), set `$env:DSH_CMD, or pass -Executable <path-to-dsh.cmd>."
 }
 
 if (-not (Test-Path -LiteralPath $Workspace)) {
@@ -137,7 +122,7 @@ if (-not (Test-Path -LiteralPath $Workspace)) {
 $workspaceRoot = (Resolve-Path -LiteralPath $Workspace).Path
 
 try {
-    $resolvedDshCmd = Resolve-DshExecutable -ExplicitCmd $DshCmd
+    $resolvedDshCmd = Resolve-DshExecutable -ExplicitCmd $Executable
 } catch {
     Write-Error $_.Exception.Message
     exit 2
@@ -145,20 +130,19 @@ try {
 
 $collabDir = Join-Path $workspaceRoot "_collab"
 $logsDir = Join-Path $collabDir "logs"
-$sessionFile = Join-Path $collabDir "dsh_session.json"
+$sessionsDir = Join-Path $collabDir "sessions"
+$sessionFile = Join-Path $sessionsDir "dsh_session.json"
+$legacySessionFile = Join-Path $collabDir "dsh_session.json"
 
-if (-not (Test-Path -LiteralPath $logsDir)) {
-    New-Item -ItemType Directory -Path $logsDir -Force | Out-Null
+foreach ($d in @($logsDir, $sessionsDir)) {
+    if (-not (Test-Path -LiteralPath $d)) {
+        New-Item -ItemType Directory -Path $d -Force | Out-Null
+    }
 }
 
-# Resolve prompt content
 $taskLabel = "inline"
 if (-not [string]::IsNullOrWhiteSpace($TaskFile)) {
-    $resolvedTask = if ([System.IO.Path]::IsPathRooted($TaskFile)) {
-        $TaskFile
-    } else {
-        Join-Path $workspaceRoot $TaskFile
-    }
+    $resolvedTask = if ([System.IO.Path]::IsPathRooted($TaskFile)) { $TaskFile } else { Join-Path $workspaceRoot $TaskFile }
     if (-not (Test-Path -LiteralPath $resolvedTask)) {
         Write-Error "Task file not found: $resolvedTask"
         exit 2
@@ -172,25 +156,37 @@ if ([string]::IsNullOrWhiteSpace($Prompt)) {
     exit 2
 }
 
-# Resolve session reuse
 $effectiveSessionId = $SessionId
-if ([string]::IsNullOrWhiteSpace($effectiveSessionId) -and $ReuseSession -and (Test-Path -LiteralPath $sessionFile)) {
-    try {
-        $saved = [System.IO.File]::ReadAllText($sessionFile, $utf8NoBom) | ConvertFrom-Json
-        if ($saved.PSObject.Properties["sessionId"] -and $saved.sessionId) {
-            $effectiveSessionId = [string]$saved.sessionId
+if ([string]::IsNullOrWhiteSpace($effectiveSessionId) -and $ReuseSession) {
+    $sessionSource = if (Test-Path -LiteralPath $sessionFile) { $sessionFile } elseif (Test-Path -LiteralPath $legacySessionFile) { $legacySessionFile } else { $null }
+    if ($sessionSource) {
+        try {
+            $saved = [System.IO.File]::ReadAllText($sessionSource, $utf8NoBom) | ConvertFrom-Json
+            if ($saved.PSObject.Properties["sessionId"] -and $saved.sessionId) {
+                $effectiveSessionId = [string]$saved.sessionId
+            }
+        } catch {
+            Write-Warning "Failed to read $sessionSource; starting a fresh session."
         }
-    } catch {
-        Write-Warning "Failed to read $sessionFile; starting a fresh session."
     }
 }
 
-# Resolve endpoint profile (default: official)
+# Resolve endpoint config (with fallback to legacy agy-dsh-collab-endpoints.json)
+$effectiveEndpointConfig = $EndpointConfig
+$legacyEndpointConfig = Join-Path $env:USERPROFILE ".dsh\agy-dsh-collab-endpoints.json"
+try {
+    if ((-not (Test-Path -LiteralPath $effectiveEndpointConfig)) -and (Test-Path -LiteralPath $legacyEndpointConfig)) {
+        $effectiveEndpointConfig = $legacyEndpointConfig
+    }
+} catch {}
+
 $effectiveEndpoint = "official"
 $loadedEndpointState = $null
-if (Test-Path -LiteralPath $EndpointConfig) {
+$canReadEndpointCfg = $false
+try { $canReadEndpointCfg = Test-Path -LiteralPath $effectiveEndpointConfig } catch {}
+if ($canReadEndpointCfg) {
     try {
-        $rawCfg = [System.IO.File]::ReadAllText($EndpointConfig, $utf8NoBom)
+        $rawCfg = [System.IO.File]::ReadAllText($effectiveEndpointConfig, $utf8NoBom)
         if (-not [string]::IsNullOrWhiteSpace($rawCfg)) {
             $loadedEndpointState = $rawCfg | ConvertFrom-Json
             if ($loadedEndpointState.PSObject.Properties["activeProfile"] -and -not [string]::IsNullOrWhiteSpace($loadedEndpointState.activeProfile)) {
@@ -198,7 +194,7 @@ if (Test-Path -LiteralPath $EndpointConfig) {
             }
         }
     } catch {
-        Write-Warning "Failed to read endpoint config $EndpointConfig; falling back to official."
+        Write-Warning "Failed to read endpoint config $effectiveEndpointConfig; falling back to official."
     }
 }
 if (-not [string]::IsNullOrWhiteSpace($Endpoint)) {
@@ -217,7 +213,7 @@ if ($effectiveEndpoint -ne "official") {
         } | Select-Object -First 1
     }
     if (-not $matchedProfile) {
-        Write-Error "Endpoint profile '$effectiveEndpoint' not found in $EndpointConfig. Run launch_gui.cmd or config_gui.ps1 to configure it, or pass -Endpoint official."
+        Write-Error "Endpoint profile '$effectiveEndpoint' not found in $effectiveEndpointConfig. Run gui.cmd or config_gui.ps1 to configure it, or pass -Endpoint official."
         exit 2
     }
 
@@ -252,14 +248,14 @@ if ($effectiveEndpoint -ne "official") {
         if (-not (Test-Path -LiteralPath $patchTargetDir)) {
             New-Item -ItemType Directory -Path $patchTargetDir -Force | Out-Null
         }
-        $generatedPatchPath = Join-Path $patchTargetDir "agy-dsh-collab-active.patch.yml"
+        $generatedPatchPath = Join-Path $patchTargetDir "multi-agent-active.patch.yml"
         [System.IO.File]::WriteAllText($generatedPatchPath, $patchYaml, $utf8NoBom)
     } catch {
         $fallbackTmp = Join-Path $collabDir "tmp"
         if (-not (Test-Path -LiteralPath $fallbackTmp)) {
             New-Item -ItemType Directory -Path $fallbackTmp -Force | Out-Null
         }
-        $generatedPatchPath = Join-Path $fallbackTmp "agy-dsh-collab-active.patch.yml"
+        $generatedPatchPath = Join-Path $fallbackTmp "multi-agent-active.patch.yml"
         [System.IO.File]::WriteAllText($generatedPatchPath, $patchYaml, $utf8NoBom)
     }
 
@@ -292,11 +288,7 @@ $resolvedAddDirs = New-Object System.Collections.Generic.List[string]
 if ($AddDir) {
     foreach ($dirItem in $AddDir) {
         if ([string]::IsNullOrWhiteSpace($dirItem)) { continue }
-        $resolvedItem = if (Test-Path -LiteralPath $dirItem) {
-            (Resolve-Path -LiteralPath $dirItem).Path
-        } else {
-            $dirItem
-        }
+        $resolvedItem = if (Test-Path -LiteralPath $dirItem) { (Resolve-Path -LiteralPath $dirItem).Path } else { $dirItem }
         [void]$resolvedAddDirs.Add($resolvedItem)
         $dshArgs += @("--add-dir", $resolvedItem)
     }
@@ -307,15 +299,16 @@ if (-not [string]::IsNullOrWhiteSpace($effectiveSessionId)) {
 $dshArgs += "-"
 
 $timestamp = Get-Date -Format "yyyyMMdd_HHmmss"
-$stdoutLog = Join-Path $logsDir "${taskLabel}_${timestamp}.ndjson"
-$stderrLog = Join-Path $logsDir "${taskLabel}_${timestamp}.stderr.log"
+$stdoutLog = Join-Path $logsDir "dsh_${taskLabel}_${timestamp}.ndjson"
+$stderrLog = Join-Path $logsDir "dsh_${taskLabel}_${timestamp}.stderr.log"
 
 $sessionDisplay = if (-not [string]::IsNullOrWhiteSpace($effectiveSessionId)) { $effectiveSessionId } else { "<new session>" }
 
 if ($DryRun) {
-    Write-Output "=== DSH Dispatcher DryRun ==="
+    Write-Output "=== Multi-Agent Dispatcher DryRun (dsh) ==="
+    Write-Output "Agent     : dsh"
     Write-Output "Workspace : $workspaceRoot"
-    Write-Output "DSH CLI   : $resolvedDshCmd"
+    Write-Output "CLI       : $resolvedDshCmd"
     Write-Output "Endpoint  : $endpointDisplay"
     if ($generatedPatchPath) {
         Write-Output "PatchFile : $generatedPatchPath"
@@ -354,13 +347,11 @@ try {
     $proc.StartInfo = $psi
     [void]$proc.Start()
 
-    # Write prompt as UTF-8 without BOM and close stdin
     $stdinWriter = New-Object System.IO.StreamWriter($proc.StandardInput.BaseStream, $utf8NoBom)
     $stdinWriter.Write($Prompt)
     $stdinWriter.Flush()
     $stdinWriter.Close()
 
-    # Read stdout and stderr asynchronously to avoid pipe deadlock
     $stdoutTask = $proc.StandardOutput.ReadToEndAsync()
     $stderrTask = $proc.StandardError.ReadToEndAsync()
     $proc.WaitForExit()
@@ -372,7 +363,6 @@ try {
     [System.IO.File]::WriteAllText($stdoutLog, $stdoutContent, $utf8NoBom)
     [System.IO.File]::WriteAllText($stderrLog, $stderrContent, $utf8NoBom)
 
-    # Parse NDJSON stream for sessionId and final output
     $capturedSessionId = $effectiveSessionId
     $finalText = ""
     $textChunks = New-Object System.Collections.Generic.List[string]
@@ -388,7 +378,6 @@ try {
             } elseif ($evt.PSObject.Properties["session_id"] -and $evt.session_id) {
                 $capturedSessionId = [string]$evt.session_id
             }
-
             $evtType = if ($evt.PSObject.Properties["type"]) { [string]$evt.type } else { "" }
             if ($evtType -eq "tool_call") {
                 $toolCallCount++
@@ -400,13 +389,12 @@ try {
                 elseif ($evt.PSObject.Properties["output"] -and $evt.output) { $finalText = [string]$evt.output }
                 elseif ($evt.PSObject.Properties["content"] -and $evt.content) { $finalText = [string]$evt.content }
             }
-        } catch {
-            # Ignore non-JSON lines if any
-        }
+        } catch {}
     }
 
     if (-not [string]::IsNullOrWhiteSpace($capturedSessionId)) {
         $sessionObj = [ordered]@{
+            agent     = "dsh"
             sessionId = $capturedSessionId
             updatedAt = (Get-Date).ToString("o")
             lastTask  = $taskLabel
@@ -417,7 +405,7 @@ try {
 
     $sessionOut = if (-not [string]::IsNullOrWhiteSpace($capturedSessionId)) { $capturedSessionId } else { "<unknown>" }
 
-    Write-Output "=== DSH Execution Summary ==="
+    Write-Output "=== Multi-Agent Execution Summary (dsh) ==="
     Write-Output "Task      : $taskLabel"
     Write-Output "Endpoint  : $endpointDisplay"
     Write-Output "ExitCode  : $exitCode"
@@ -437,7 +425,7 @@ try {
         $errTail = $errLines | Select-Object -Last 20
         Write-Output ($errTail -join "`n")
         if ($stderrContent -match "API_KEY|auth|credential|401|Unauthorized") {
-            Write-Output "[Hint] DSH headless auth missing. Set DEEPSEEK_API_KEY (env or ~/.dsh/.env) or enable GUI credential reuse in ~/.dsh/profiles/headless/cordis.patch.yml."
+            Write-Output "[Hint] DSH headless auth missing. Configure relay via gui.cmd, set DEEPSEEK_API_KEY, or enable GUI credential reuse in ~/.dsh/profiles/headless/cordis.patch.yml."
         }
     }
 

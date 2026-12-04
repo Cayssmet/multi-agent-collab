@@ -1,148 +1,97 @@
-# Antigravity + DeepSeek Harness (DSH) Multi-Agent Collab
+# Multi-Agent Collab (`multi-agent-collab`)
 
-一套**零业务耦合、跨工作区即插即用**的双 Agent 协同工具包：
-- **Antigravity（统括 / Coordinator）**：负责架构决策、任务拆解、限定修改边界、代码审查与最终验收。
-- **DeepSeek Harness / DSH（执行 / Executor）**：负责通过 `dsh headless` 承担大范围代码检索、日志分析、反复编译调试等高 token 消耗任务，并输出精简回执。
-
-通过共享工作区下的 `_collab/` 文件作为单一事实来源，大幅节省 Antigravity 额度，同时避免两个 Agent 互相覆盖改动。
+一套**单文件夹封包、零业务耦合、跨工作区即插即用**的**多对话 & 多 Agent 协同框架**：
+- **同工作区多对话防撞车**：通过 `_collab/REGISTRY.json` 会话租约与目录锁 + `_collab/state/<session>.md` 分片状态，避免多个对话/Agent 并发改同一批文件或互相覆盖 `STATUS.md`。
+- **多 Agent 统一调度（可插拔适配器）**：以 Antigravity 为统括（Coordinator），通过统一入口 `dispatch.ps1` 调度 **DeepSeek Harness (DSH)**、**Claude Code**、**Codex CLI**、**Gemini CLI** 等执行器，大幅节省统括方额度。
+- **原生图形界面配置中转站（默认官方）**：双击 `gui.cmd` 即可管理多协议中转站（OpenAI / Anthropic / Gemini），支持**一键拉取中转站模型清单下拉选择**与离线校验。
 
 ---
 
-## 目录结构
+## 单文件夹清爽封包结构
+
+根目录只保留用户入口与标准元数据，所有脚本、适配器、模板全部收拢在 `skills/multi-agent-collab/` 内：
 
 ```text
-agy&dsh-collab/
-├── plugin.json                              # Antigravity 全局插件清单
-├── install_plugin.ps1                       # 一键安装/卸载到 ~/.gemini/config/plugins/
-├── launch_gui.cmd                           # 双击打开通道配置 GUI（默认官方，支持中转站）
+multi-agent-collab/
+├── plugin.json                              # Antigravity 全局插件清单 (v2.0.0)
+├── install.cmd                              # 双击一键安装/升级到本机全局插件
+├── gui.cmd                                  # 双击打开通道与模型配置 GUI
+├── README.md
 ├── CHANGELOG.md
 ├── LICENSE
-├── README.md
-└── skills/agy-dsh-collab/
+└── skills/multi-agent-collab/
     ├── SKILL.md                             # Antigravity 按需加载的统括技能
     ├── scripts/
-    │   ├── config_gui.ps1                   # Windows 原生图形界面（切换官方 / 多协议中转站）
-    │   ├── init_collab.ps1                  # 任意工作区一键初始化脚本
-    │   └── run_dsh.ps1                      # 通用 DSH headless 调度器（UTF-8 / NDJSON / 会话复用）
-    └── templates/                           # 无耦合模板（AGENTS.md / STATUS.md / TASK / REPORT 等）
+    │   ├── install_plugin.ps1               # 安装/升级/卸载插件（自动清理旧版目录）
+    │   ├── build_release.ps1                # 一键打包单个便携发布包 dist/*.zip
+    │   ├── config_gui.ps1                   # Windows 原生 GUI（拉取模型 + 切换通道）
+    │   ├── init_collab.ps1                  # 任意工作区初始化 _collab/ 与 AGENTS.md
+    │   ├── lock_manager.ps1                 # 多对话目录锁与会话注册管理
+    │   ├── dispatch.ps1                     # 多 Agent 统一调度入口（自动加锁/解锁）
+    │   ├── run_dsh.ps1                      # DSH 快捷兼容封装
+    │   └── adapters/                        # 可插拔 Agent 适配器
+    │       ├── dsh.ps1                      # DeepSeek Harness (注册表自动探测 + 中转站)
+    │       ├── claude.ps1                   # Claude Code CLI
+    │       ├── codex.ps1                    # OpenAI Codex CLI
+    │       └── gemini.ps1                   # Gemini CLI
+    └── templates/                           # 通用协作模板
 ```
 
 ---
 
 ## 快速开始
 
-### 前置条件：准备 DSH CLI 与认证
-
-1. **无需手动配路径，自动发现 `dsh` 命令**（按优先级自动探测）：
-   - `-DshCmd` 参数 → `$env:DSH_CMD` → 系统 `PATH` 中的 `dsh` → **Windows 卸载注册表（自动识别任意盘符/自定义安装目录）** → 常见默认安装目录；
-   - 如需在其他终端直接输入 `dsh`，也可在 DeepSeek Harness 桌面端菜单点击 **「管理 dsh 命令…」** 加入 `PATH`。
-
-2. **配置 `dsh headless` 认证**（二选一）：
-   - **方式 A（推荐，复用桌面端登录态）**：先运行一次 `dsh headless "ping"` 生成配置目录，再编辑 `~/.dsh/profiles/headless/cordis.patch.yml`，将 `[]` 替换为：
-     ```yaml
-     - id: credentials
-       disabled: false
-     - id: authorization
-       disabled: false
-     - id: deepseek-account
-       disabled: false
-     ```
-   - **方式 B（API Key）**：在系统环境变量或 `~/.dsh/.env` 中写入 `DEEPSEEK_API_KEY=<your-deepseek-api-key>`。
-
----
-
-### 中转站 API 配置（GUI 图形界面，默认官方）
-
-不想只走官方 API 时，双击仓库或已安装插件目录下的 **`launch_gui.cmd`**（或运行 `powershell -STA -File .\skills\agy-dsh-collab\scripts\config_gui.ps1`）即可打开图形配置窗口：
-
-- **默认保持官方**：开箱即用为 `official (官方默认)`，与 DSH 桌面端原有行为完全一致。
-- **全协议兼容**：新增中转站配置时，可选以下 4 种接口协议：
-  - `openai-completions`（OpenAI `/v1/chat/completions` 兼容中转站）
-  - `anthropic-messages`（Anthropic `/v1/messages` 兼容中转站）
-  - `openai-responses`（OpenAI Responses API）
-  - `google-generative-ai`（Google Gemini API）
-- **一键校验与切换**：在界面点击「校验配置」可调用 `dsh --dump-config` 离线验证 Schema（不消耗 API 额度）；在顶部下拉框切换「设为当前默认」后，`run_dsh.ps1` 会自动使用所选通道。
-- **命令行临时覆盖**：也可在派单时传 `-Endpoint <配置名>` 或 `-Endpoint official` 单次切换，或传 `-PatchFile <yaml>` 注入自定义 patch。
-- **安全边界**：所有中转站配置和 API Key **只保存在本机 `~/.dsh/agy-dsh-collab-endpoints.json`**，运行 `dsh` 时仅通过子进程环境变量 `AGY_DSH_RELAY_API_KEY` 注入，绝不写入任何项目仓库、patch YAML 或日志文件。
-
----
-
-### 方式一：安装为 Antigravity 全局插件（推荐，全工作区通用）
-
-安装后，**你电脑上的所有工作区**都能直接按需调用，无需往每个项目里反复拷贝脚本，也不会在不需要 DSH 的项目里白耗上下文额度：
-
+### 1. 一键安装为 Antigravity 全局插件（推荐）
+直接**双击 `install.cmd`**，或在 PowerShell 运行：
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\install_plugin.ps1
+.\install.cmd
 ```
+卸载：`.\install.cmd -Uninstall`
 
-卸载：
+安装后，你电脑上的**任意新工作区**都能直接调用本插件，业务项目里只需一个根目录入口 `AGENTS.md` + 单一 `_collab/` 文件夹，无需反复复制脚本。
 
+### 2. 一键打包完整单文件夹 ZIP（发给队友 / 挂 GitHub Release）
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\install_plugin.ps1 -Uninstall
+powershell -NoProfile -ExecutionPolicy Bypass -File .\skills\multi-agent-collab\scripts\build_release.ps1
 ```
+将在 `dist/` 下生成自包含的 `multi-agent-collab-v2.0.0.zip`（解压即为一个干净的 `multi-agent-collab/` 文件夹，双击里面的 `install.cmd` 即可部署）。
 
-安装完成后，在任意项目里打开 Antigravity 对话直接说：
-> “给当前工作区初始化 DSH 协同，并派发任务单让 DSH 梳理项目现状。”
+### 3. 打开 GUI 配置中转站与拉取模型（默认保持官方）
+直接**双击 `gui.cmd`**（仓库根目录或已安装插件目录中均有）：
+1. 默认激活通道为 **`official (官方默认)`**，与 DSH 桌面端原有行为完全一致。
+2. 如需添加中转站：填写 `配置名称` → 选择协议（`openai-completions` / `anthropic-messages` / `openai-responses` / `google-generative-ai`）→ 填 `Base URL` 与 `API Key` → 点击 **「拉取模型」** 自动获取中转站可用模型列表并下拉选择 → 点 **「校验配置」**（离线校验 Schema，不花额度）→ **「保存配置」**，需要时在顶部切换 **「设为当前默认」**。
+3. **安全边界**：所有配置和 API Key 只保存在本机 `~/.dsh/multi-agent-endpoints.json`（自动兼容旧版 `agy-dsh-collab-endpoints.json`），运行时仅通过子进程环境变量 `AGY_DSH_RELAY_API_KEY` 注入，绝不写入项目仓库、patch YAML 或日志。
 
 ---
 
-### 方式二：独立部署到单个工作区（不依赖全局插件）
+## 日常多对话 & 多 Agent 协同用法
 
-适合分享给不使用插件、或需要把调度脚本直接随项目提交的团队：
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\skills\agy-dsh-collab\scripts\init_collab.ps1 `
-  -TargetDir "D:\your-project" `
-  -IncludeGeminiRule
-```
-
-这会在目标工作区生成：
-- `AGENTS.md`（双方共享协作协议）
-- `GEMINI.md`（Antigravity 统括规则）
-- `_collab/STATUS.md`、`HANDOFF_LOG.md`、`tasks/`、`reports/`、`run_dsh.ps1`
-
-> 脚本默认**不覆盖**已存在的文件（防止冲掉已有进度）；如确需重置，可加 `-Force`。
-
----
-
-## 日常协作流程
-
-1. **首次交接历史记忆（`T-000`，可选）**：若你的 DSH 桌面端里已有该项目的历史对话，先在 DSH GUI 中粘贴：
-   > 请严格按 `_collab/tasks/T-000_context_export.md` 执行，更新 `_collab/STATUS.md`，写入 `_collab/reports/T-000_report.md` 并在 `_collab/HANDOFF_LOG.md` 末尾追加记录。
-2. **派发工单（`T-001` 起）**：Antigravity 根据 `_collab/tasks/TEMPLATE.md` 写好限定修改范围的任务单，调用：
+1. **初始化目标工作区**：
    ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File .\skills\agy-dsh-collab\scripts\run_dsh.ps1 `
-     -Workspace "D:\your-project" `
-     -TaskFile "_collab\tasks\T-001_example.md"
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\skills\multi-agent-collab\scripts\init_collab.ps1 -TargetDir "D:\your-project"
    ```
-   - `-ReuseSession`：复用上次 `headless` 会话（记录于 `_collab/dsh_session.json`）。
-   - `-PermissionMode <read-only|workspace-write|danger-full-access>`：默认 `workspace-write`；纯盘点用 `read-only`；仅在沙箱阻碍外部构建且用户确认时用 `danger-full-access`。
-   - `-AddDir <path1>,<path2>`：在 `workspace-write` 模式下按需放行额外目录（如 ESP-IDF 工具链目录或共享 `.git`）。
-   - `-DryRun`：仅检查参数与路径解析，不真正发起调用。
-3. **极简验收**：Antigravity 只读 `_collab/reports/T-xxx_report.md`（≤ 40 行）与代码 diff 进行验收，不读冗长的 `_collab/logs/*.ndjson`（仅报错时查看），最后更新 `_collab/STATUS.md`。
+   - 如团队成员不装全局插件，可加 `-IncludeGeminiRule` 将 `dispatch.ps1`、`lock_manager.ps1` 与 `adapters/` 一起部署进目标工作区。
+2. **多对话目录锁（防撞车）**：
+   ```powershell
+   # 查看当前活跃会话与锁定目录
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\skills\multi-agent-collab\scripts\lock_manager.ps1 -Workspace "D:\your-project" -Action status
+   ```
+3. **统一调度不同 Agent（支持自动加锁/解锁）**：
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\skills\multi-agent-collab\scripts\dispatch.ps1 `
+     -Agent dsh `
+     -Workspace "D:\your-project" `
+     -TaskFile "_collab\tasks\T-001_example.md" `
+     -LockPaths "src/module_a"
+   ```
+   - `-Agent` 可切换 `dsh` / `claude` / `codex` / `gemini`；
+   - `-LockPaths` 会在执行前检查 `_collab/REGISTRY.json`，若与另一活跃对话重叠则立即以退出码 `3` 拒绝冲突，执行完毕自动释放；
+   - `-Endpoint <official|配置名>` 可单次覆盖默认通道；`-ReuseSession` 续跑会话；`-PermissionMode read-only` 纯只读巡检；`-AddDir`（DSH）放行额外工具链目录。
 
 ---
 
 ## 常见问题排查
 
-### 遇到 `windows-acl workspace grant failed (Win32 5)`
-- **原因**：DSH 在 Windows 的 `workspace-write` 模式下会向工作区写入沙箱完整性标签（需要 `WRITE_OWNER` 权限）；若目录仅靠盘符继承的普通修改权限，就会被拒绝执行 `pwsh`/编译命令（纯文件只读不受影响）。
-- **解决（一次修复）**：对目标工作区补一条当前用户的显式 `FullControl` 权限即可（默认初始化不会改动 ACL，需显式加 `-FixWindowsAcl`）：
-  ```powershell
-  powershell -NoProfile -ExecutionPolicy Bypass -File .\skills\agy-dsh-collab\scripts\init_collab.ps1 `
-    -TargetDir "D:\your-project" `
-    -FixWindowsAcl
-  ```
-- **备选**：如仍需访问外部工具链，配合 `-AddDir` 放行工具链目录；或经人工确认后临时改用 `-PermissionMode danger-full-access`。
-
----
-
-## 上传到 GitHub 的建议
-
-GitHub 仓库 URL 不支持 `&` 字符，建库时建议仓库名使用 **`agy-dsh-collab`**（本地文件夹仍可保留 `D:\agy&dsh-collab`）：
-
-```powershell
-cd 'D:\agy&dsh-collab'
-git remote add origin https://github.com/<你的用户名>/agy-dsh-collab.git
-git push -u origin main
-```
+- **DSH `windows-acl workspace grant failed (Win32 5)`**：Windows 盘符继承权限缺少 `WRITE_OWNER` 导致沙箱拒绝执行 shell。运行一次 `init_collab.ps1 -TargetDir "D:\your-project" -FixWindowsAcl` 补显式 `FullControl` 即可根治；或经确认临时用 `-PermissionMode danger-full-access`。
+- **DSH 官方无头认证**：在 `~/.dsh/profiles/headless/cordis.patch.yml` 将 `[]` 替换为 `credentials` / `authorization` / `deepseek-account` 三项 `disabled: false` 复用桌面登录态，或在 `~/.dsh/.env` 设置 `DEEPSEEK_API_KEY`。
+- **DSH 路径自动发现**：无需加 PATH，按 `-Executable` → `$env:DSH_CMD` → `PATH` → **Windows 卸载注册表** → 默认目录自动探测。
