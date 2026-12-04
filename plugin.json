@@ -1,7 +1,7 @@
 {
   "name": "agy-dsh-collab",
   "displayName": "Antigravity + DSH Collab",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Multi-agent Coordinator + Executor workflow allowing Antigravity to plan, scope task orders, dispatch DeepSeek Harness (DSH) headless runs, and verify concise reports across any workspace.",
   "suggestedPrompts": [
     "Initialize _collab multi-agent collaboration in this workspace",

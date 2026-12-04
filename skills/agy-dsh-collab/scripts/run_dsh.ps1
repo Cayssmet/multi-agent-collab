@@ -10,8 +10,11 @@ param(
     [string]$Prompt,
 
     [Parameter(Mandatory = $false)]
-    [ValidateSet("workspace-write", "read-only")]
+    [ValidateSet("workspace-write", "read-only", "danger-full-access")]
     [string]$PermissionMode = "workspace-write",
+
+    [Parameter(Mandatory = $false)]
+    [string[]]$AddDir,
 
     [Parameter(Mandatory = $false)]
     [switch]$ReuseSession,
@@ -61,6 +64,38 @@ function Resolve-DshExecutable {
     $pathCmd = Get-Command dsh -ErrorAction SilentlyContinue
     if ($pathCmd) {
         return $pathCmd.Source
+    }
+
+    # Auto-discover via Windows Uninstall Registry (handles custom install locations without PATH)
+    try {
+        $regPaths = @(
+            "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*",
+            "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*",
+            "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*"
+        )
+        $entries = Get-ItemProperty $regPaths -ErrorAction SilentlyContinue | Where-Object {
+            $_.PSObject.Properties["DisplayName"] -and ($_.DisplayName -match "DeepSeek Harness")
+        }
+        foreach ($entry in $entries) {
+            if ($entry.PSObject.Properties["InstallLocation"] -and -not [string]::IsNullOrWhiteSpace($entry.InstallLocation)) {
+                $regCandidate = Join-Path $entry.InstallLocation.Trim('"') "resources\runtime\cli\bin\dsh.cmd"
+                if (Test-Path -LiteralPath $regCandidate) {
+                    return $regCandidate
+                }
+            }
+            if ($entry.PSObject.Properties["DisplayIcon"] -and -not [string]::IsNullOrWhiteSpace($entry.DisplayIcon)) {
+                $iconExe = ($entry.DisplayIcon -replace ',\d+$', '').Trim().Trim('"')
+                if (-not [string]::IsNullOrWhiteSpace($iconExe)) {
+                    $iconDir = Split-Path -Parent $iconExe
+                    $regCandidate = Join-Path $iconDir "resources\runtime\cli\bin\dsh.cmd"
+                    if (Test-Path -LiteralPath $regCandidate) {
+                        return $regCandidate
+                    }
+                }
+            }
+        }
+    } catch {
+        # Registry lookup is best-effort; fall back to default paths
     }
 
     $candidates = @()
@@ -141,6 +176,19 @@ $dshArgs = @(
     "--approval-policy", "never",
     "--json"
 )
+$resolvedAddDirs = New-Object System.Collections.Generic.List[string]
+if ($AddDir) {
+    foreach ($dirItem in $AddDir) {
+        if ([string]::IsNullOrWhiteSpace($dirItem)) { continue }
+        $resolvedItem = if (Test-Path -LiteralPath $dirItem) {
+            (Resolve-Path -LiteralPath $dirItem).Path
+        } else {
+            $dirItem
+        }
+        [void]$resolvedAddDirs.Add($resolvedItem)
+        $dshArgs += @("--add-dir", $resolvedItem)
+    }
+}
 if (-not [string]::IsNullOrWhiteSpace($effectiveSessionId)) {
     $dshArgs += @("--session-id", $effectiveSessionId)
 }
@@ -156,6 +204,10 @@ if ($DryRun) {
     Write-Output "=== DSH Dispatcher DryRun ==="
     Write-Output "Workspace : $workspaceRoot"
     Write-Output "DSH CLI   : $resolvedDshCmd"
+    Write-Output "Permission: $PermissionMode"
+    if ($resolvedAddDirs.Count -gt 0) {
+        Write-Output "AddDirs   : $($resolvedAddDirs -join '; ')"
+    }
     Write-Output "Args      : $($dshArgs -join ' ')"
     Write-Output "SessionId : $sessionDisplay"
     Write-Output "PromptLen : $($Prompt.Length) chars"
@@ -168,7 +220,7 @@ try {
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = "cmd.exe"
     $escapedArgs = ($dshArgs | ForEach-Object {
-        if ($_ -match '\s') { '"' + $_ + '"' } else { $_ }
+        if ($_ -match '[\s&()]') { '"' + $_ + '"' } else { $_ }
     }) -join ' '
     $psi.Arguments = "/d /c `"`"$resolvedDshCmd`" $escapedArgs`""
     $psi.WorkingDirectory = $workspaceRoot
@@ -267,6 +319,10 @@ try {
         if ($stderrContent -match "API_KEY|auth|credential|401|Unauthorized") {
             Write-Output "[Hint] DSH headless auth missing. Set DEEPSEEK_API_KEY (env or ~/.dsh/.env) or enable GUI credential reuse in ~/.dsh/profiles/headless/cordis.patch.yml."
         }
+    }
+
+    if (($stderrContent -match "windows-acl|workspace grant failed|Win32 5") -or ($stdoutContent -match "windows-acl|workspace grant failed|Win32 5")) {
+        Write-Output "[Hint] Detected Windows ACL sandbox failure (Win32 5). Run init_collab.ps1 -TargetDir `"$workspaceRoot`" -FixWindowsAcl to grant explicit FullControl, or (with user approval) rerun with -PermissionMode danger-full-access."
     }
 
     exit $exitCode

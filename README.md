@@ -30,10 +30,9 @@ agy&dsh-collab/
 
 ### 前置条件：准备 DSH CLI 与认证
 
-1. **确保能找到 `dsh` 命令**（满足任一即可）：
-   - 在 DeepSeek Harness 桌面端菜单点击 **「管理 dsh 命令…」** 将 `dsh` 加入 `PATH`；
-   - 或设置环境变量 `$env:DSH_CMD = "你的\dsh.cmd\完整路径"`；
-   - 或调用 `run_dsh.ps1` 时显式传 `-DshCmd`（常见默认安装目录也会自动探测）。
+1. **无需手动配路径，自动发现 `dsh` 命令**（按优先级自动探测）：
+   - `-DshCmd` 参数 → `$env:DSH_CMD` → 系统 `PATH` 中的 `dsh` → **Windows 卸载注册表（自动识别任意盘符/自定义安装目录）** → 常见默认安装目录；
+   - 如需在其他终端直接输入 `dsh`，也可在 DeepSeek Harness 桌面端菜单点击 **「管理 dsh 命令…」** 加入 `PATH`。
 
 2. **配置 `dsh headless` 认证**（二选一）：
    - **方式 A（推荐，复用桌面端登录态）**：先运行一次 `dsh headless "ping"` 生成配置目录，再编辑 `~/.dsh/profiles/headless/cordis.patch.yml`，将 `[]` 替换为：
@@ -98,9 +97,24 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\skills\agy-dsh-collab\scri
      -TaskFile "_collab\tasks\T-001_example.md"
    ```
    - `-ReuseSession`：复用上次 `headless` 会话（记录于 `_collab/dsh_session.json`）。
-   - `-PermissionMode read-only`：纯只读分析/巡检模式。
+   - `-PermissionMode <read-only|workspace-write|danger-full-access>`：默认 `workspace-write`；纯盘点用 `read-only`；仅在沙箱阻碍外部构建且用户确认时用 `danger-full-access`。
+   - `-AddDir <path1>,<path2>`：在 `workspace-write` 模式下按需放行额外目录（如 ESP-IDF 工具链目录或共享 `.git`）。
    - `-DryRun`：仅检查参数与路径解析，不真正发起调用。
 3. **极简验收**：Antigravity 只读 `_collab/reports/T-xxx_report.md`（≤ 40 行）与代码 diff 进行验收，不读冗长的 `_collab/logs/*.ndjson`（仅报错时查看），最后更新 `_collab/STATUS.md`。
+
+---
+
+## 常见问题排查
+
+### 遇到 `windows-acl workspace grant failed (Win32 5)`
+- **原因**：DSH 在 Windows 的 `workspace-write` 模式下会向工作区写入沙箱完整性标签（需要 `WRITE_OWNER` 权限）；若目录仅靠盘符继承的普通修改权限，就会被拒绝执行 `pwsh`/编译命令（纯文件只读不受影响）。
+- **解决（一次修复）**：对目标工作区补一条当前用户的显式 `FullControl` 权限即可（默认初始化不会改动 ACL，需显式加 `-FixWindowsAcl`）：
+  ```powershell
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\skills\agy-dsh-collab\scripts\init_collab.ps1 `
+    -TargetDir "D:\your-project" `
+    -FixWindowsAcl
+  ```
+- **备选**：如仍需访问外部工具链，配合 `-AddDir` 放行工具链目录；或经人工确认后临时改用 `-PermissionMode danger-full-access`。
 
 ---
 

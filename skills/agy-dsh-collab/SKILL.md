@@ -37,8 +37,9 @@ When the user asks to enable DSH collaboration in a workspace (or `_collab/STATU
    ```
    - **Options**:
      - `-ReuseSession`: continue the previous `headless` session saved in `_collab/dsh_session.json` (omit for a clean context).
-     - `-PermissionMode read-only`: use for pure inspection/analysis tasks.
-     - `-DshCmd <path>`: override DSH executable discovery (otherwise uses `$env:DSH_CMD`, `dsh` on `PATH`, or standard Windows install paths).
+     - `-PermissionMode <read-only|workspace-write|danger-full-access>`: defaults to `workspace-write`.
+     - `-AddDir <path1>,<path2>`: allow extra physical directories under `workspace-write` (e.g., external toolchains like ESP-IDF or shared `.git`).
+     - `-DshCmd <path>`: override DSH executable discovery (otherwise auto-discovers via `$env:DSH_CMD` → `dsh` on `PATH` → Windows Uninstall Registry → standard Windows install paths, so custom install locations work without manually passing `-DshCmd`).
      - `-DryRun`: verify resolved paths and arguments without launching DSH.
    - **Execution environment note**: `dsh headless` needs outbound network access to call the DeepSeek API and read/write access to `~/.dsh`, so invoking `run_dsh.ps1` may need to run outside a restricted network/filesystem sandbox.
 
@@ -47,6 +48,20 @@ When the user asks to enable DSH collaboration in a workspace (or `_collab/STATU
 1. **Do NOT read full NDJSON logs** under `_collab/logs/` unless `run_dsh.ps1` returns a non-zero exit code.
 2. Read `_collab/reports/T-xxx_report.md` and inspect only the touched files or `git diff`.
 3. Run key verification commands yourself if needed, then update `_collab/STATUS.md` (keep it ≤ 150 lines).
+
+## Permission Selection & Windows ACL Troubleshooting
+
+Choose the least-privileged `-PermissionMode` that fits the task:
+- `read-only`: static codebase audits, log analysis, or inspection-only tasks.
+- `workspace-write` (default): normal file edits and in-workspace builds/tests. Add `-AddDir <path>` when external toolchains (e.g., ESP-IDF) or shared `.git` directories are required.
+- `danger-full-access`: only use **after explicit user confirmation** when sandboxing blocks required build tools or system commands.
+
+If DSH reports `windows-acl workspace grant failed (Win32 5)` on Windows when running shell tools under `workspace-write`:
+1. Explain to the user that Windows inherited folder permissions lack `WRITE_OWNER` needed by DSH's sandbox ACL grant, and offer to fix it once on the workspace root:
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File "<skill-dir>\scripts\init_collab.ps1" -TargetDir "<workspace-root>" -FixWindowsAcl
+   ```
+2. Or, if the user explicitly approves bypassing the sandbox for that run, re-dispatch with `-PermissionMode danger-full-access`.
 
 ## Troubleshooting DSH Headless Auth
 

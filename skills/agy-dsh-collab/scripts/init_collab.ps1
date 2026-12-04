@@ -10,6 +10,9 @@ param(
     [switch]$IncludeGeminiRule,
 
     [Parameter(Mandatory = $false)]
+    [switch]$FixWindowsAcl,
+
+    [Parameter(Mandatory = $false)]
     [switch]$Force
 )
 
@@ -101,6 +104,21 @@ if ($IncludeGeminiRule) {
         Write-Output "[OK]   $runDshDest"
         [void]$created.Add($runDshDest)
     }
+}
+
+if ($FixWindowsAcl) {
+    $currentUser = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+    $acl = Get-Acl -LiteralPath $resolvedTarget
+    $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
+        $currentUser,
+        "FullControl",
+        "ContainerInherit,ObjectInherit",
+        "None",
+        "Allow"
+    )
+    $acl.SetAccessRule($rule)
+    Set-Acl -LiteralPath $resolvedTarget -AclObject $acl
+    Write-Output "[OK]   Granted explicit FullControl ACL on $resolvedTarget for $currentUser (fixes DSH windows-acl Win32 5)."
 }
 
 Write-Output ""
