@@ -14,11 +14,14 @@
 agy&dsh-collab/
 ├── plugin.json                              # Antigravity 全局插件清单
 ├── install_plugin.ps1                       # 一键安装/卸载到 ~/.gemini/config/plugins/
+├── launch_gui.cmd                           # 双击打开通道配置 GUI（默认官方，支持中转站）
+├── CHANGELOG.md
 ├── LICENSE
 ├── README.md
 └── skills/agy-dsh-collab/
     ├── SKILL.md                             # Antigravity 按需加载的统括技能
     ├── scripts/
+    │   ├── config_gui.ps1                   # Windows 原生图形界面（切换官方 / 多协议中转站）
     │   ├── init_collab.ps1                  # 任意工作区一键初始化脚本
     │   └── run_dsh.ps1                      # 通用 DSH headless 调度器（UTF-8 / NDJSON / 会话复用）
     └── templates/                           # 无耦合模板（AGENTS.md / STATUS.md / TASK / REPORT 等）
@@ -45,6 +48,22 @@ agy&dsh-collab/
        disabled: false
      ```
    - **方式 B（API Key）**：在系统环境变量或 `~/.dsh/.env` 中写入 `DEEPSEEK_API_KEY=<your-deepseek-api-key>`。
+
+---
+
+### 中转站 API 配置（GUI 图形界面，默认官方）
+
+不想只走官方 API 时，双击仓库或已安装插件目录下的 **`launch_gui.cmd`**（或运行 `powershell -STA -File .\skills\agy-dsh-collab\scripts\config_gui.ps1`）即可打开图形配置窗口：
+
+- **默认保持官方**：开箱即用为 `official (官方默认)`，与 DSH 桌面端原有行为完全一致。
+- **全协议兼容**：新增中转站配置时，可选以下 4 种接口协议：
+  - `openai-completions`（OpenAI `/v1/chat/completions` 兼容中转站）
+  - `anthropic-messages`（Anthropic `/v1/messages` 兼容中转站）
+  - `openai-responses`（OpenAI Responses API）
+  - `google-generative-ai`（Google Gemini API）
+- **一键校验与切换**：在界面点击「校验配置」可调用 `dsh --dump-config` 离线验证 Schema（不消耗 API 额度）；在顶部下拉框切换「设为当前默认」后，`run_dsh.ps1` 会自动使用所选通道。
+- **命令行临时覆盖**：也可在派单时传 `-Endpoint <配置名>` 或 `-Endpoint official` 单次切换，或传 `-PatchFile <yaml>` 注入自定义 patch。
+- **安全边界**：所有中转站配置和 API Key **只保存在本机 `~/.dsh/agy-dsh-collab-endpoints.json`**，运行 `dsh` 时仅通过子进程环境变量 `AGY_DSH_RELAY_API_KEY` 注入，绝不写入任何项目仓库、patch YAML 或日志文件。
 
 ---
 

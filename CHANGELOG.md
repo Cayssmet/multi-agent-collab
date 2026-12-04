@@ -2,6 +2,14 @@
 
 本项目遵循[语义化版本（SemVer）](https://semver.org/lang/zh-CN/)，唯一版本号来源为 [`plugin.json`](plugin.json)。
 
+## [1.2.0] - 2026-12-05
+
+### 新增
+- **中转站 API 支持与原生 Windows GUI**：新增 `skills/agy-dsh-collab/scripts/config_gui.ps1` 与根目录双击启动器 `launch_gui.cmd`，默认保持 `official` 官方通道，可随时添加/切换/离线校验自定义中转站。
+- **全协议兼容**：基于 DSH `llm-pi-ai` 配置 Schema，支持 `openai-completions`、`anthropic-messages`、`openai-responses`、`google-generative-ai` 四种接口协议。
+- **`run_dsh.ps1` 通道切换与安全注入**：新增 `-Endpoint`、`-EndpointConfig`、`-PatchFile` 参数；API Key 仅保存在本机 `~/.dsh/agy-dsh-collab-endpoints.json`，运行时仅注入子进程环境变量 `AGY_DSH_RELAY_API_KEY`，不写入 YAML 或日志。
+- **`install_plugin.ps1`**：同步拷贝 `launch_gui.cmd` 到全局插件目录并输出 GUI 启动路径。
+
 ## [1.1.0] - 2026-12-04
 
 ### 新增

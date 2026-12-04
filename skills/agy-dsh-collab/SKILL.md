@@ -9,7 +9,8 @@ Use this skill to act as the **Coordinator (统括)** while delegating heavy exp
 
 All helper scripts live alongside this skill:
 - `scripts/init_collab.ps1` — bootstrap `_collab/` and `AGENTS.md` in any target workspace.
-- `scripts/run_dsh.ps1` — cross-workspace `dsh headless` dispatcher (UTF-8 stdin, NDJSON log capture, optional session reuse).
+- `scripts/run_dsh.ps1` — cross-workspace `dsh headless` dispatcher (UTF-8 stdin, NDJSON log capture, optional session reuse, multi-protocol relay support).
+- `scripts/config_gui.ps1` — native Windows WinForms GUI to configure/switch between `official` (default) and custom OpenAI/Anthropic/Gemini relay endpoints.
 
 ## Workflow 1: Bootstrap a Workspace
 
@@ -39,8 +40,11 @@ When the user asks to enable DSH collaboration in a workspace (or `_collab/STATU
      - `-ReuseSession`: continue the previous `headless` session saved in `_collab/dsh_session.json` (omit for a clean context).
      - `-PermissionMode <read-only|workspace-write|danger-full-access>`: defaults to `workspace-write`.
      - `-AddDir <path1>,<path2>`: allow extra physical directories under `workspace-write` (e.g., external toolchains like ESP-IDF or shared `.git`).
+     - `-Endpoint <official|profile-name>`: override the active channel (`official` forces official DeepSeek; a profile name uses the relay saved in `~/.dsh/agy-dsh-collab-endpoints.json`; omitted defaults to `activeProfile` or `official`).
+     - `-PatchFile <path>`: optional extra DSH `--patch` YAML file.
      - `-DshCmd <path>`: override DSH executable discovery (otherwise auto-discovers via `$env:DSH_CMD` → `dsh` on `PATH` → Windows Uninstall Registry → standard Windows install paths, so custom install locations work without manually passing `-DshCmd`).
      - `-DryRun`: verify resolved paths and arguments without launching DSH.
+   - **Relay GUI**: When the user asks to configure or switch custom relay endpoints, launch `launch_gui.cmd` (or `powershell -STA -File "<skill-dir>\scripts\config_gui.ps1"`). Never ask the user to paste raw API keys into chat or repository files.
    - **Execution environment note**: `dsh headless` needs outbound network access to call the DeepSeek API and read/write access to `~/.dsh`, so invoking `run_dsh.ps1` may need to run outside a restricted network/filesystem sandbox.
 
 ## Workflow 3: Token-Saving Verification

@@ -26,6 +26,15 @@ param(
     [string]$DshCmd,
 
     [Parameter(Mandatory = $false)]
+    [string]$Endpoint,
+
+    [Parameter(Mandatory = $false)]
+    [string]$EndpointConfig = (Join-Path $env:USERPROFILE ".dsh\agy-dsh-collab-endpoints.json"),
+
+    [Parameter(Mandatory = $false)]
+    [string]$PatchFile,
+
+    [Parameter(Mandatory = $false)]
     [switch]$DryRun
 )
 
@@ -36,6 +45,12 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 [Console]::InputEncoding = $utf8NoBom
 [Console]::OutputEncoding = $utf8NoBom
 $OutputEncoding = $utf8NoBom
+
+function ConvertTo-YamlSingleQuoted {
+    param([string]$Value)
+    if ($null -eq $Value) { return "''" }
+    return "'" + ($Value -replace "'", "''") + "'"
+}
 
 function Resolve-DshExecutable {
     param([string]$ExplicitCmd)
@@ -170,8 +185,105 @@ if ([string]::IsNullOrWhiteSpace($effectiveSessionId) -and $ReuseSession -and (T
     }
 }
 
-$dshArgs = @(
-    "headless",
+# Resolve endpoint profile (default: official)
+$effectiveEndpoint = "official"
+$loadedEndpointState = $null
+if (Test-Path -LiteralPath $EndpointConfig) {
+    try {
+        $rawCfg = [System.IO.File]::ReadAllText($EndpointConfig, $utf8NoBom)
+        if (-not [string]::IsNullOrWhiteSpace($rawCfg)) {
+            $loadedEndpointState = $rawCfg | ConvertFrom-Json
+            if ($loadedEndpointState.PSObject.Properties["activeProfile"] -and -not [string]::IsNullOrWhiteSpace($loadedEndpointState.activeProfile)) {
+                $effectiveEndpoint = [string]$loadedEndpointState.activeProfile
+            }
+        }
+    } catch {
+        Write-Warning "Failed to read endpoint config $EndpointConfig; falling back to official."
+    }
+}
+if (-not [string]::IsNullOrWhiteSpace($Endpoint)) {
+    $effectiveEndpoint = $Endpoint.Trim()
+}
+
+$endpointDisplay = "official"
+$generatedPatchPath = $null
+$relayApiKey = $null
+
+if ($effectiveEndpoint -ne "official") {
+    $matchedProfile = $null
+    if ($loadedEndpointState -and $loadedEndpointState.PSObject.Properties["profiles"] -and $loadedEndpointState.profiles) {
+        $matchedProfile = $loadedEndpointState.profiles | Where-Object {
+            $_.PSObject.Properties["name"] -and ([string]$_.name -eq $effectiveEndpoint)
+        } | Select-Object -First 1
+    }
+    if (-not $matchedProfile) {
+        Write-Error "Endpoint profile '$effectiveEndpoint' not found in $EndpointConfig. Run launch_gui.cmd or config_gui.ps1 to configure it, or pass -Endpoint official."
+        exit 2
+    }
+
+    $relayProto = [string]$matchedProfile.protocol
+    $relayUrl = [string]$matchedProfile.baseUrl
+    $relayModel = [string]$matchedProfile.model
+    if ($matchedProfile.PSObject.Properties["apiKey"] -and -not [string]::IsNullOrWhiteSpace($matchedProfile.apiKey)) {
+        $relayApiKey = [string]$matchedProfile.apiKey
+    } elseif (-not [string]::IsNullOrWhiteSpace($env:AGY_DSH_RELAY_API_KEY)) {
+        $relayApiKey = $env:AGY_DSH_RELAY_API_KEY
+    }
+
+    $patchYaml = @(
+        "- id: llm-pi-ai",
+        "  config:",
+        "    providers:",
+        "      custom-relay:",
+        "        displayName: $(ConvertTo-YamlSingleQuoted $effectiveEndpoint)",
+        "        api: $(ConvertTo-YamlSingleQuoted $relayProto)",
+        "        baseURL: $(ConvertTo-YamlSingleQuoted $relayUrl)",
+        "        apiKeyEnv: 'AGY_DSH_RELAY_API_KEY'",
+        "        models:",
+        "          - id: $(ConvertTo-YamlSingleQuoted $relayModel)",
+        "- id: agent-default-model",
+        "  config:",
+        "    provider: 'custom-relay'",
+        "    model: $(ConvertTo-YamlSingleQuoted $relayModel)"
+    ) -join "`n"
+
+    $patchTargetDir = Join-Path $env:USERPROFILE ".dsh"
+    try {
+        if (-not (Test-Path -LiteralPath $patchTargetDir)) {
+            New-Item -ItemType Directory -Path $patchTargetDir -Force | Out-Null
+        }
+        $generatedPatchPath = Join-Path $patchTargetDir "agy-dsh-collab-active.patch.yml"
+        [System.IO.File]::WriteAllText($generatedPatchPath, $patchYaml, $utf8NoBom)
+    } catch {
+        $fallbackTmp = Join-Path $collabDir "tmp"
+        if (-not (Test-Path -LiteralPath $fallbackTmp)) {
+            New-Item -ItemType Directory -Path $fallbackTmp -Force | Out-Null
+        }
+        $generatedPatchPath = Join-Path $fallbackTmp "agy-dsh-collab-active.patch.yml"
+        [System.IO.File]::WriteAllText($generatedPatchPath, $patchYaml, $utf8NoBom)
+    }
+
+    $endpointDisplay = "$effectiveEndpoint ($relayProto | $relayUrl | model=$relayModel)"
+}
+
+$resolvedExplicitPatch = $null
+if (-not [string]::IsNullOrWhiteSpace($PatchFile)) {
+    $candidatePatch = if ([System.IO.Path]::IsPathRooted($PatchFile)) { $PatchFile } else { Join-Path $workspaceRoot $PatchFile }
+    if (-not (Test-Path -LiteralPath $candidatePatch)) {
+        Write-Error "Patch file not found: $candidatePatch"
+        exit 2
+    }
+    $resolvedExplicitPatch = (Resolve-Path -LiteralPath $candidatePatch).Path
+}
+
+$dshArgs = @("--profile", "headless")
+if ($generatedPatchPath) {
+    $dshArgs += @("--patch", $generatedPatchPath)
+}
+if ($resolvedExplicitPatch) {
+    $dshArgs += @("--patch", $resolvedExplicitPatch)
+}
+$dshArgs += @(
     "--permission-mode", $PermissionMode,
     "--approval-policy", "never",
     "--json"
@@ -204,6 +316,10 @@ if ($DryRun) {
     Write-Output "=== DSH Dispatcher DryRun ==="
     Write-Output "Workspace : $workspaceRoot"
     Write-Output "DSH CLI   : $resolvedDshCmd"
+    Write-Output "Endpoint  : $endpointDisplay"
+    if ($generatedPatchPath) {
+        Write-Output "PatchFile : $generatedPatchPath"
+    }
     Write-Output "Permission: $PermissionMode"
     if ($resolvedAddDirs.Count -gt 0) {
         Write-Output "AddDirs   : $($resolvedAddDirs -join '; ')"
@@ -230,6 +346,9 @@ try {
     $psi.RedirectStandardError = $true
     $psi.StandardOutputEncoding = $utf8NoBom
     $psi.StandardErrorEncoding = $utf8NoBom
+    if (-not [string]::IsNullOrWhiteSpace($relayApiKey)) {
+        $psi.EnvironmentVariables["AGY_DSH_RELAY_API_KEY"] = $relayApiKey
+    }
 
     $proc = New-Object System.Diagnostics.Process
     $proc.StartInfo = $psi
@@ -300,6 +419,7 @@ try {
 
     Write-Output "=== DSH Execution Summary ==="
     Write-Output "Task      : $taskLabel"
+    Write-Output "Endpoint  : $endpointDisplay"
     Write-Output "ExitCode  : $exitCode"
     Write-Output "SessionId : $sessionOut"
     Write-Output "ToolCalls : $toolCallCount"

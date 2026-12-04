@@ -56,10 +56,10 @@ if (-not (Test-Path -LiteralPath $PluginDir)) {
     New-Item -ItemType Directory -Path $PluginDir -Force | Out-Null
 }
 
-# Clean previous installed skills folder before copying so removed files do not linger
+# Copy skills in-place rather than deleting the watched skills directory handle
 $destSkills = Join-Path $PluginDir "skills"
-if (Test-Path -LiteralPath $destSkills) {
-    Remove-Item -LiteralPath $destSkills -Recurse -Force
+if (-not (Test-Path -LiteralPath $destSkills)) {
+    New-Item -ItemType Directory -Path $destSkills -Force | Out-Null
 }
 
 Copy-Item -LiteralPath $manifestPath -Destination $destManifest -Force
@@ -68,7 +68,13 @@ $changelogSrc = Join-Path $sourceRoot "CHANGELOG.md"
 if (Test-Path -LiteralPath $changelogSrc) {
     Copy-Item -LiteralPath $changelogSrc -Destination (Join-Path $PluginDir "CHANGELOG.md") -Force
 }
-Copy-Item -LiteralPath (Join-Path $sourceRoot "skills") -Destination $destSkills -Recurse -Force
+$guiLauncherSrc = Join-Path $sourceRoot "launch_gui.cmd"
+if (Test-Path -LiteralPath $guiLauncherSrc) {
+    Copy-Item -LiteralPath $guiLauncherSrc -Destination (Join-Path $PluginDir "launch_gui.cmd") -Force
+}
+Get-ChildItem -LiteralPath (Join-Path $sourceRoot "skills") | ForEach-Object {
+    Copy-Item -LiteralPath $_.FullName -Destination $destSkills -Recurse -Force
+}
 
 Write-Output "=== Installed Antigravity Plugin ==="
 Write-Output "Plugin Name : $pluginName"
@@ -81,5 +87,6 @@ if ($prevVersion) {
 Write-Output "Source      : $sourceRoot"
 Write-Output "Destination : $PluginDir"
 Write-Output ""
+Write-Output "GUI Config  : $(Join-Path $PluginDir 'launch_gui.cmd')"
 Write-Output "Antigravity discovers ~/.gemini/config/plugins/ automatically."
 Write-Output "Manage it via link: [agy-dsh-collab](customization://agy-dsh-collab)"
