@@ -1,0 +1,8 @@
+_collab/logs/
+_collab/dsh_session.json
+_collab/tmp/
+.env
+.env.*
+*.log
+.DS_Store
+Thumbs.db

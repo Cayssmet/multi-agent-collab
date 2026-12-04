@@ -1,0 +1,275 @@
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $false)]
+    [string]$Workspace = (Get-Location).Path,
+
+    [Parameter(Mandatory = $false)]
+    [string]$TaskFile,
+
+    [Parameter(Mandatory = $false)]
+    [string]$Prompt,
+
+    [Parameter(Mandatory = $false)]
+    [ValidateSet("workspace-write", "read-only")]
+    [string]$PermissionMode = "workspace-write",
+
+    [Parameter(Mandatory = $false)]
+    [switch]$ReuseSession,
+
+    [Parameter(Mandatory = $false)]
+    [string]$SessionId,
+
+    [Parameter(Mandatory = $false)]
+    [string]$DshCmd,
+
+    [Parameter(Mandatory = $false)]
+    [switch]$DryRun
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = "Stop"
+
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+[Console]::InputEncoding = $utf8NoBom
+[Console]::OutputEncoding = $utf8NoBom
+$OutputEncoding = $utf8NoBom
+
+function Resolve-DshExecutable {
+    param([string]$ExplicitCmd)
+
+    if (-not [string]::IsNullOrWhiteSpace($ExplicitCmd)) {
+        if (Test-Path -LiteralPath $ExplicitCmd) {
+            return (Resolve-Path -LiteralPath $ExplicitCmd).Path
+        }
+        $explicitLookup = Get-Command $ExplicitCmd -ErrorAction SilentlyContinue
+        if ($explicitLookup) {
+            return $explicitLookup.Source
+        }
+        throw "Specified -DshCmd not found: $ExplicitCmd"
+    }
+
+    if (-not [string]::IsNullOrWhiteSpace($env:DSH_CMD)) {
+        if (Test-Path -LiteralPath $env:DSH_CMD) {
+            return (Resolve-Path -LiteralPath $env:DSH_CMD).Path
+        }
+        $envLookup = Get-Command $env:DSH_CMD -ErrorAction SilentlyContinue
+        if ($envLookup) {
+            return $envLookup.Source
+        }
+    }
+
+    $pathCmd = Get-Command dsh -ErrorAction SilentlyContinue
+    if ($pathCmd) {
+        return $pathCmd.Source
+    }
+
+    $candidates = @()
+    if (-not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
+        $candidates += (Join-Path $env:LOCALAPPDATA "Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd")
+    }
+    if (-not [string]::IsNullOrWhiteSpace($env:ProgramFiles)) {
+        $candidates += (Join-Path $env:ProgramFiles "DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd")
+    }
+
+    foreach ($candidate in $candidates) {
+        if (Test-Path -LiteralPath $candidate) {
+            return $candidate
+        }
+    }
+
+    throw "DSH CLI not found. Install 'dsh' into PATH via DeepSeek Harness ('Manage dsh command...'), set `$env:DSH_CMD, or pass -DshCmd <path-to-dsh.cmd>."
+}
+
+if (-not (Test-Path -LiteralPath $Workspace)) {
+    Write-Error "Workspace directory not found: $Workspace"
+    exit 2
+}
+$workspaceRoot = (Resolve-Path -LiteralPath $Workspace).Path
+
+try {
+    $resolvedDshCmd = Resolve-DshExecutable -ExplicitCmd $DshCmd
+} catch {
+    Write-Error $_.Exception.Message
+    exit 2
+}
+
+$collabDir = Join-Path $workspaceRoot "_collab"
+$logsDir = Join-Path $collabDir "logs"
+$sessionFile = Join-Path $collabDir "dsh_session.json"
+
+if (-not (Test-Path -LiteralPath $logsDir)) {
+    New-Item -ItemType Directory -Path $logsDir -Force | Out-Null
+}
+
+# Resolve prompt content
+$taskLabel = "inline"
+if (-not [string]::IsNullOrWhiteSpace($TaskFile)) {
+    $resolvedTask = if ([System.IO.Path]::IsPathRooted($TaskFile)) {
+        $TaskFile
+    } else {
+        Join-Path $workspaceRoot $TaskFile
+    }
+    if (-not (Test-Path -LiteralPath $resolvedTask)) {
+        Write-Error "Task file not found: $resolvedTask"
+        exit 2
+    }
+    $Prompt = [System.IO.File]::ReadAllText($resolvedTask, $utf8NoBom)
+    $taskLabel = [System.IO.Path]::GetFileNameWithoutExtension($resolvedTask)
+}
+
+if ([string]::IsNullOrWhiteSpace($Prompt)) {
+    Write-Error "Provide either -TaskFile or -Prompt."
+    exit 2
+}
+
+# Resolve session reuse
+$effectiveSessionId = $SessionId
+if ([string]::IsNullOrWhiteSpace($effectiveSessionId) -and $ReuseSession -and (Test-Path -LiteralPath $sessionFile)) {
+    try {
+        $saved = [System.IO.File]::ReadAllText($sessionFile, $utf8NoBom) | ConvertFrom-Json
+        if ($saved.PSObject.Properties["sessionId"] -and $saved.sessionId) {
+            $effectiveSessionId = [string]$saved.sessionId
+        }
+    } catch {
+        Write-Warning "Failed to read $sessionFile; starting a fresh session."
+    }
+}
+
+$dshArgs = @(
+    "headless",
+    "--permission-mode", $PermissionMode,
+    "--approval-policy", "never",
+    "--json"
+)
+if (-not [string]::IsNullOrWhiteSpace($effectiveSessionId)) {
+    $dshArgs += @("--session-id", $effectiveSessionId)
+}
+$dshArgs += "-"
+
+$timestamp = Get-Date -Format "yyyyMMdd_HHmmss"
+$stdoutLog = Join-Path $logsDir "${taskLabel}_${timestamp}.ndjson"
+$stderrLog = Join-Path $logsDir "${taskLabel}_${timestamp}.stderr.log"
+
+$sessionDisplay = if (-not [string]::IsNullOrWhiteSpace($effectiveSessionId)) { $effectiveSessionId } else { "<new session>" }
+
+if ($DryRun) {
+    Write-Output "=== DSH Dispatcher DryRun ==="
+    Write-Output "Workspace : $workspaceRoot"
+    Write-Output "DSH CLI   : $resolvedDshCmd"
+    Write-Output "Args      : $($dshArgs -join ' ')"
+    Write-Output "SessionId : $sessionDisplay"
+    Write-Output "PromptLen : $($Prompt.Length) chars"
+    Write-Output "NDJSONLog : $stdoutLog"
+    exit 0
+}
+
+Push-Location -LiteralPath $workspaceRoot
+try {
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = "cmd.exe"
+    $escapedArgs = ($dshArgs | ForEach-Object {
+        if ($_ -match '\s') { '"' + $_ + '"' } else { $_ }
+    }) -join ' '
+    $psi.Arguments = "/d /c `"`"$resolvedDshCmd`" $escapedArgs`""
+    $psi.WorkingDirectory = $workspaceRoot
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardInput = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.StandardOutputEncoding = $utf8NoBom
+    $psi.StandardErrorEncoding = $utf8NoBom
+
+    $proc = New-Object System.Diagnostics.Process
+    $proc.StartInfo = $psi
+    [void]$proc.Start()
+
+    # Write prompt as UTF-8 without BOM and close stdin
+    $stdinWriter = New-Object System.IO.StreamWriter($proc.StandardInput.BaseStream, $utf8NoBom)
+    $stdinWriter.Write($Prompt)
+    $stdinWriter.Flush()
+    $stdinWriter.Close()
+
+    # Read stdout and stderr asynchronously to avoid pipe deadlock
+    $stdoutTask = $proc.StandardOutput.ReadToEndAsync()
+    $stderrTask = $proc.StandardError.ReadToEndAsync()
+    $proc.WaitForExit()
+
+    $stdoutContent = $stdoutTask.GetAwaiter().GetResult()
+    $stderrContent = $stderrTask.GetAwaiter().GetResult()
+    $exitCode = $proc.ExitCode
+
+    [System.IO.File]::WriteAllText($stdoutLog, $stdoutContent, $utf8NoBom)
+    [System.IO.File]::WriteAllText($stderrLog, $stderrContent, $utf8NoBom)
+
+    # Parse NDJSON stream for sessionId and final output
+    $capturedSessionId = $effectiveSessionId
+    $finalText = ""
+    $textChunks = New-Object System.Collections.Generic.List[string]
+    $toolCallCount = 0
+
+    foreach ($line in ($stdoutContent -split "`r?`n")) {
+        $trimmed = $line.Trim()
+        if (-not $trimmed) { continue }
+        try {
+            $evt = $trimmed | ConvertFrom-Json
+            if ($evt.PSObject.Properties["sessionId"] -and $evt.sessionId) {
+                $capturedSessionId = [string]$evt.sessionId
+            } elseif ($evt.PSObject.Properties["session_id"] -and $evt.session_id) {
+                $capturedSessionId = [string]$evt.session_id
+            }
+
+            $evtType = if ($evt.PSObject.Properties["type"]) { [string]$evt.type } else { "" }
+            if ($evtType -eq "tool_call") {
+                $toolCallCount++
+            } elseif ($evtType -eq "text") {
+                if ($evt.PSObject.Properties["text"]) { [void]$textChunks.Add([string]$evt.text) }
+                elseif ($evt.PSObject.Properties["content"]) { [void]$textChunks.Add([string]$evt.content) }
+            } elseif ($evtType -eq "final") {
+                if ($evt.PSObject.Properties["text"] -and $evt.text) { $finalText = [string]$evt.text }
+                elseif ($evt.PSObject.Properties["output"] -and $evt.output) { $finalText = [string]$evt.output }
+                elseif ($evt.PSObject.Properties["content"] -and $evt.content) { $finalText = [string]$evt.content }
+            }
+        } catch {
+            # Ignore non-JSON lines if any
+        }
+    }
+
+    if (-not [string]::IsNullOrWhiteSpace($capturedSessionId)) {
+        $sessionObj = [ordered]@{
+            sessionId = $capturedSessionId
+            updatedAt = (Get-Date).ToString("o")
+            lastTask  = $taskLabel
+            exitCode  = $exitCode
+        }
+        [System.IO.File]::WriteAllText($sessionFile, ($sessionObj | ConvertTo-Json -Depth 3), $utf8NoBom)
+    }
+
+    $sessionOut = if (-not [string]::IsNullOrWhiteSpace($capturedSessionId)) { $capturedSessionId } else { "<unknown>" }
+
+    Write-Output "=== DSH Execution Summary ==="
+    Write-Output "Task      : $taskLabel"
+    Write-Output "ExitCode  : $exitCode"
+    Write-Output "SessionId : $sessionOut"
+    Write-Output "ToolCalls : $toolCallCount"
+    Write-Output "Logs      : $stdoutLog"
+
+    $answer = if ($finalText) { $finalText } else { ($textChunks -join "") }
+    if ($answer) {
+        Write-Output "--- Final Answer ---"
+        Write-Output $answer.Trim()
+    }
+
+    if ($exitCode -ne 0) {
+        Write-Output "--- Stderr (tail) ---"
+        $errLines = ($stderrContent -split "`r?`n") | Where-Object { $_.Trim() -ne "" }
+        $errTail = $errLines | Select-Object -Last 20
+        Write-Output ($errTail -join "`n")
+        if ($stderrContent -match "API_KEY|auth|credential|401|Unauthorized") {
+            Write-Output "[Hint] DSH headless auth missing. Set DEEPSEEK_API_KEY (env or ~/.dsh/.env) or enable GUI credential reuse in ~/.dsh/profiles/headless/cordis.patch.yml."
+        }
+    }
+
+    exit $exitCode
+} finally {
+    Pop-Location
+}
