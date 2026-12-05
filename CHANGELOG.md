@@ -2,6 +2,30 @@
 
 本项目遵循[语义化版本（SemVer）](https://semver.org/lang/zh-CN/)，唯一版本号来源为 [`plugin.json`](plugin.json)。
 
+## [2.2.0] - 2026-12-05
+
+### 并发安全与工程加固（响应实战评审全面修复）
+- **真·原子互斥目录锁（`lock_manager.ps1`）**：
+  - 引入按工作区路径 SHA-256 命名的 Windows `System.Threading.Mutex` 互斥锁 + 临时文件 `File.Replace` 原子写盘，根治多进程并发 `claim` 竞态；
+  - `REGISTRY.json` 损坏时改为 **fail-closed（退出码 `4`）**，不再按空列表静默清空旧锁；
+  - `status` 与 `check` 改为**严格只读不写盘**，兼容只读沙箱且不与 `claim` 互踩；
+  - 路径归一化改用 `[System.IO.Path]::GetFullPath()`，封堵 `src/../lib` 路径穿越绕过并拒绝越出工作区的路径；
+  - 引入 `ownerToken` + `ownerPid` 校验与 `renew` 心跳续租，禁止非持有者误释放他人锁（管理恢复需显式 `-Force`）。
+- **消除框架自身并发串台**：
+  - `adapters/dsh.ps1` 每次运行生成独立临时 `multi-agent-patch-<runId>.yml` 并在 `finally` 清理；
+  - 所有适配器日志名升级为毫秒级 + 随机 `runId`，不再同秒覆盖；
+  - 新增 `-SessionSlot` 槽位隔离并发会话文件并原子写盘。
+- **可执行范围约束与真·输出预算**：
+  - `dispatch.ps1` 自动将 `-LockPaths` 约束注入执行 Prompt，并在执行前后比对 `git status --porcelain`（发现锁外越界修改即报 `[SCOPE VIOLATION]` 并返回退出码 `5`）；
+  - 所有适配器新增 `-MaxOutputChars`（默认 `3000`），stdout 强制截断、全文落盘至 `*.answer.txt`；
+  - `gemini.ps1` 对 `read-only` 改为 **fail-closed 拒绝（退出码 `2`）** 并修复 stdin 传参；`dispatch.ps1` 对 `codex`/`gemini` 传入 `-ReuseSession`/`-SessionId` 显式报错而非静默忽略。
+- **安全与维护加固**：
+  - `config_gui.ps1` 与 `adapters/dsh.ps1` 改用 **Windows DPAPI (`CurrentUser`)** 加密存储 API Key（`apiKeyProtected`），兼容迁移旧明文配置；
+  - 修复 `SKILL.md` frontmatter 中未加引号的 `: ` 非法 YAML；
+  - `init_collab.ps1` 自动向目标工作区 `.gitignore` 追加 `_collab/logs/`、`_collab/sessions/`、`_collab/tmp/`、`_collab/REGISTRY.json`（可用 `-SkipGitIgnore` 关闭）；
+  - `install_plugin.ps1` 升级时自动清理目标插件 `skills/` 中已删除的孤儿文件；
+  - 新增自动化验证与 10 轮真实多进程并发抢锁压测套件 `tests/run_tests.ps1`。
+
 ## [2.1.0] - 2026-12-05
 
 ### 新增

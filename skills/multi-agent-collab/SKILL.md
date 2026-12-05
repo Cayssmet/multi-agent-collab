@@ -1,6 +1,6 @@
 ---
 name: multi-agent-collab
-description: Orchestrate multi-session and multi-agent collaboration (Antigravity Coordinator + DeepSeek Harness/DSH, Claude Code, Codex, Gemini CLI) in any workspace: initialize _collab/, manage directory locks in REGISTRY.json, dispatch scoped task orders via pluggable adapters, configure multi-protocol relay APIs via GUI, and perform token-saving verification.
+description: "Orchestrate multi-session and multi-agent collaboration (Antigravity Coordinator + DeepSeek Harness/DSH, Claude Code, Codex, Gemini CLI) in any Windows workspace: initialize _collab/, manage mutex-backed directory locks in REGISTRY.json, dispatch scoped task orders with post-run Git scope auditing, configure DPAPI-protected relay APIs via GUI, and enforce token output budgets."
 ---
 
 # Multi-Agent & Multi-Session Collaboration
@@ -34,11 +34,14 @@ Before modifying files or dispatching parallel tasks in the same workspace:
    ```powershell
    powershell -NoProfile -ExecutionPolicy Bypass -File "<skill-dir>\scripts\lock_manager.ps1" -Workspace "<workspace-root>" -Action status
    ```
-2. Claim non-overlapping paths for your own session (or pass `-LockPaths` to `dispatch.ps1`, which claims before execution and releases automatically in `finally`):
+2. Claim non-overlapping paths for your own session (or pass `-LockPaths` to `dispatch.ps1`, which claims with a unique `ownerToken` before execution, injects scope instructions, runs a post-run Git scope audit returning exit code `5` on violations, and releases automatically in `finally`):
    ```powershell
    powershell -NoProfile -ExecutionPolicy Bypass -File "<skill-dir>\scripts\lock_manager.ps1" -Workspace "<workspace-root>" -Action claim -SessionId "agy-main" -Agent antigravity -Role coordinator -Paths "src/module_a" -Task "T-001"
    ```
-   - Exit code `3` indicates a lock conflict with another active session — do NOT proceed on overlapping paths.
+   - `lock_manager.ps1` uses a Windows named `Mutex` + atomic temp-replace writes and fails closed (exit code `4`) if `REGISTRY.json` is corrupt.
+   - Exit code `3` indicates a lock conflict or token mismatch — do NOT proceed on overlapping paths.
+   - Capture the printed `OWNER_TOKEN=<tok>` to `renew` or `release` your lock (`-Force` is reserved for manual recovery of crashed sessions).
+   - `status` and `check` are strictly read-only and never write to disk.
 3. When multiple sessions run concurrently, have executors write status shards to `_collab/state/<session>.md` and reports to `_collab/reports/T-xxx_report.md`, while the Coordinator consolidates `_collab/STATUS.md`.
 
 ## Workflow 3: Scope & Dispatch to Any Executor Agent
@@ -49,8 +52,9 @@ Before modifying files or dispatching parallel tasks in the same workspace:
    ```powershell
    powershell -NoProfile -ExecutionPolicy Bypass -File "<skill-dir>\scripts\dispatch.ps1" -Agent dsh -Workspace "<workspace-root>" -TaskFile "_collab\tasks\T-xxx_<slug>.md" -LockPaths "src/module_a"
    ```
-   - `-Agent <dsh|claude|codex|gemini>`: defaults to `dsh`.
-   - `-ReuseSession`: continue the previous session for that agent (`_collab/sessions/<agent>_session.json`).
+   - `-Agent <dsh|claude|codex|gemini>`: defaults to `dsh`. Note: `gemini` fails closed on `-PermissionMode read-only` (exit `2`), and `codex`/`gemini` fail closed on `-ReuseSession`/`-SessionId` (exit `2`).
+   - `-ReuseSession` / `-SessionSlot <name>`: continue the previous session for that agent slot (`_collab/sessions/<agent>_<slot>_session.json`) so concurrent runs never overwrite each other's session IDs.
+   - `-MaxOutputChars <N>`: defaults to `3000`; stdout is truncated to protect Coordinator context while full output is saved to `_collab/logs/`.
    - `-PermissionMode <read-only|workspace-write|danger-full-access>`: default `workspace-write`; use `read-only` for static audits; use `danger-full-access` only with explicit user confirmation.
    - `-AddDir <paths>` (DSH): allow extra physical directories under `workspace-write` (e.g., external toolchains or shared `.git`).
    - `-Endpoint <official|profile-name>` (DSH): override active channel configured in `gui.cmd`.

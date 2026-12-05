@@ -23,6 +23,9 @@ param(
     [string]$SessionId,
 
     [Parameter(Mandatory = $false)]
+    [string]$SessionSlot = "default",
+
+    [Parameter(Mandatory = $false)]
     [Alias("DshCmd")]
     [string]$Executable,
 
@@ -34,6 +37,9 @@ param(
 
     [Parameter(Mandatory = $false)]
     [string]$PatchFile,
+
+    [Parameter(Mandatory = $false)]
+    [int]$MaxOutputChars = 3000,
 
     [Parameter(Mandatory = $false)]
     [switch]$DryRun
@@ -53,22 +59,50 @@ function ConvertTo-YamlSingleQuoted {
     return "'" + ($Value -replace "'", "''") + "'"
 }
 
+function Unprotect-ApiKeyDpapi {
+    param([string]$ProtectedBase64)
+    if ([string]::IsNullOrWhiteSpace($ProtectedBase64)) { return "" }
+    Add-Type -AssemblyName System.Security
+    $encBytes = [System.Convert]::FromBase64String($ProtectedBase64)
+    $rawBytes = [System.Security.Cryptography.ProtectedData]::Unprotect(
+        $encBytes,
+        $null,
+        [System.Security.Cryptography.DataProtectionScope]::CurrentUser
+    )
+    return [System.Text.Encoding]::UTF8.GetString($rawBytes)
+}
+
+function Write-FileAtomic {
+    param(
+        [string]$TargetPath,
+        [string]$Content
+    )
+    $tmp = "$TargetPath.tmp.$PID.$([guid]::NewGuid().ToString('N').Substring(0,8))"
+    [System.IO.File]::WriteAllText($tmp, $Content, $utf8NoBom)
+    try {
+        if (Test-Path -LiteralPath $TargetPath) {
+            [System.IO.File]::Replace($tmp, $TargetPath, [NullString]::Value)
+        } else {
+            [System.IO.File]::Move($tmp, $TargetPath)
+        }
+    } catch {
+        if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+        throw
+    }
+}
+
 function Resolve-DshExecutable {
     param([string]$ExplicitCmd)
 
     if (-not [string]::IsNullOrWhiteSpace($ExplicitCmd)) {
-        if (Test-Path -LiteralPath $ExplicitCmd) {
-            return (Resolve-Path -LiteralPath $ExplicitCmd).Path
-        }
+        if (Test-Path -LiteralPath $ExplicitCmd) { return (Resolve-Path -LiteralPath $ExplicitCmd).Path }
         $explicitLookup = Get-Command $ExplicitCmd -ErrorAction SilentlyContinue
         if ($explicitLookup) { return $explicitLookup.Source }
         throw "Specified DSH executable not found: $ExplicitCmd"
     }
 
     if (-not [string]::IsNullOrWhiteSpace($env:DSH_CMD)) {
-        if (Test-Path -LiteralPath $env:DSH_CMD) {
-            return (Resolve-Path -LiteralPath $env:DSH_CMD).Path
-        }
+        if (Test-Path -LiteralPath $env:DSH_CMD) { return (Resolve-Path -LiteralPath $env:DSH_CMD).Path }
         $envLookup = Get-Command $env:DSH_CMD -ErrorAction SilentlyContinue
         if ($envLookup) { return $envLookup.Source }
     }
@@ -128,11 +162,16 @@ try {
     exit 2
 }
 
+$runId = "$(Get-Date -Format 'yyyyMMdd_HHmmss_fff')_$([guid]::NewGuid().ToString('N').Substring(0,6))"
+$safeSlot = ($SessionSlot -replace '[^a-zA-Z0-9_-]', '_')
+if ([string]::IsNullOrWhiteSpace($safeSlot)) { $safeSlot = "default" }
+
 $collabDir = Join-Path $workspaceRoot "_collab"
 $logsDir = Join-Path $collabDir "logs"
 $sessionsDir = Join-Path $collabDir "sessions"
-$sessionFile = Join-Path $sessionsDir "dsh_session.json"
-$legacySessionFile = Join-Path $collabDir "dsh_session.json"
+$sessionFile = Join-Path $sessionsDir "dsh_${safeSlot}_session.json"
+$legacySessionFile = Join-Path $sessionsDir "dsh_session.json"
+$legacyRootSessionFile = Join-Path $collabDir "dsh_session.json"
 
 foreach ($d in @($logsDir, $sessionsDir)) {
     if (-not (Test-Path -LiteralPath $d)) {
@@ -158,7 +197,15 @@ if ([string]::IsNullOrWhiteSpace($Prompt)) {
 
 $effectiveSessionId = $SessionId
 if ([string]::IsNullOrWhiteSpace($effectiveSessionId) -and $ReuseSession) {
-    $sessionSource = if (Test-Path -LiteralPath $sessionFile) { $sessionFile } elseif (Test-Path -LiteralPath $legacySessionFile) { $legacySessionFile } else { $null }
+    $sessionSource = if (Test-Path -LiteralPath $sessionFile) {
+        $sessionFile
+    } elseif ($safeSlot -eq "default" -and (Test-Path -LiteralPath $legacySessionFile)) {
+        $legacySessionFile
+    } elseif ($safeSlot -eq "default" -and (Test-Path -LiteralPath $legacyRootSessionFile)) {
+        $legacyRootSessionFile
+    } else {
+        $null
+    }
     if ($sessionSource) {
         try {
             $saved = [System.IO.File]::ReadAllText($sessionSource, $utf8NoBom) | ConvertFrom-Json
@@ -220,7 +267,15 @@ if ($effectiveEndpoint -ne "official") {
     $relayProto = [string]$matchedProfile.protocol
     $relayUrl = [string]$matchedProfile.baseUrl
     $relayModel = [string]$matchedProfile.model
-    if ($matchedProfile.PSObject.Properties["apiKey"] -and -not [string]::IsNullOrWhiteSpace($matchedProfile.apiKey)) {
+
+    if ($matchedProfile.PSObject.Properties["apiKeyProtected"] -and -not [string]::IsNullOrWhiteSpace($matchedProfile.apiKeyProtected)) {
+        try {
+            $relayApiKey = Unprotect-ApiKeyDpapi -ProtectedBase64 ([string]$matchedProfile.apiKeyProtected)
+        } catch {
+            Write-Error "Failed to decrypt DPAPI API key for profile '$effectiveEndpoint'. Re-save it via gui.cmd."
+            exit 2
+        }
+    } elseif ($matchedProfile.PSObject.Properties["apiKey"] -and -not [string]::IsNullOrWhiteSpace($matchedProfile.apiKey)) {
         $relayApiKey = [string]$matchedProfile.apiKey
     } elseif (-not [string]::IsNullOrWhiteSpace($env:AGY_DSH_RELAY_API_KEY)) {
         $relayApiKey = $env:AGY_DSH_RELAY_API_KEY
@@ -243,19 +298,21 @@ if ($effectiveEndpoint -ne "official") {
         "    model: $(ConvertTo-YamlSingleQuoted $relayModel)"
     ) -join "`n"
 
+    # Unique per-run patch file prevents concurrent endpoint collision
+    $patchFileName = "multi-agent-patch-${runId}.yml"
     $patchTargetDir = Join-Path $env:USERPROFILE ".dsh"
     try {
         if (-not (Test-Path -LiteralPath $patchTargetDir)) {
             New-Item -ItemType Directory -Path $patchTargetDir -Force | Out-Null
         }
-        $generatedPatchPath = Join-Path $patchTargetDir "multi-agent-active.patch.yml"
+        $generatedPatchPath = Join-Path $patchTargetDir $patchFileName
         [System.IO.File]::WriteAllText($generatedPatchPath, $patchYaml, $utf8NoBom)
     } catch {
         $fallbackTmp = Join-Path $collabDir "tmp"
         if (-not (Test-Path -LiteralPath $fallbackTmp)) {
             New-Item -ItemType Directory -Path $fallbackTmp -Force | Out-Null
         }
-        $generatedPatchPath = Join-Path $fallbackTmp "multi-agent-active.patch.yml"
+        $generatedPatchPath = Join-Path $fallbackTmp $patchFileName
         [System.IO.File]::WriteAllText($generatedPatchPath, $patchYaml, $utf8NoBom)
     }
 
@@ -273,12 +330,8 @@ if (-not [string]::IsNullOrWhiteSpace($PatchFile)) {
 }
 
 $dshArgs = @("--profile", "headless")
-if ($generatedPatchPath) {
-    $dshArgs += @("--patch", $generatedPatchPath)
-}
-if ($resolvedExplicitPatch) {
-    $dshArgs += @("--patch", $resolvedExplicitPatch)
-}
+if ($generatedPatchPath) { $dshArgs += @("--patch", $generatedPatchPath) }
+if ($resolvedExplicitPatch) { $dshArgs += @("--patch", $resolvedExplicitPatch) }
 $dshArgs += @(
     "--permission-mode", $PermissionMode,
     "--approval-policy", "never",
@@ -298,25 +351,23 @@ if (-not [string]::IsNullOrWhiteSpace($effectiveSessionId)) {
 }
 $dshArgs += "-"
 
-$timestamp = Get-Date -Format "yyyyMMdd_HHmmss"
-$stdoutLog = Join-Path $logsDir "dsh_${taskLabel}_${timestamp}.ndjson"
-$stderrLog = Join-Path $logsDir "dsh_${taskLabel}_${timestamp}.stderr.log"
+$stdoutLog = Join-Path $logsDir "dsh_${taskLabel}_${runId}.ndjson"
+$stderrLog = Join-Path $logsDir "dsh_${taskLabel}_${runId}.stderr.log"
+$answerLog = Join-Path $logsDir "dsh_${taskLabel}_${runId}.answer.txt"
 
 $sessionDisplay = if (-not [string]::IsNullOrWhiteSpace($effectiveSessionId)) { $effectiveSessionId } else { "<new session>" }
 
 if ($DryRun) {
     Write-Output "=== Multi-Agent Dispatcher DryRun (dsh) ==="
     Write-Output "Agent     : dsh"
+    Write-Output "RunId     : $runId"
     Write-Output "Workspace : $workspaceRoot"
     Write-Output "CLI       : $resolvedDshCmd"
     Write-Output "Endpoint  : $endpointDisplay"
-    if ($generatedPatchPath) {
-        Write-Output "PatchFile : $generatedPatchPath"
-    }
+    if ($generatedPatchPath) { Write-Output "PatchFile : $generatedPatchPath" }
     Write-Output "Permission: $PermissionMode"
-    if ($resolvedAddDirs.Count -gt 0) {
-        Write-Output "AddDirs   : $($resolvedAddDirs -join '; ')"
-    }
+    Write-Output "Slot      : $safeSlot"
+    if ($resolvedAddDirs.Count -gt 0) { Write-Output "AddDirs   : $($resolvedAddDirs -join '; ')" }
     Write-Output "Args      : $($dshArgs -join ' ')"
     Write-Output "SessionId : $sessionDisplay"
     Write-Output "PromptLen : $($Prompt.Length) chars"
@@ -395,28 +446,38 @@ try {
     if (-not [string]::IsNullOrWhiteSpace($capturedSessionId)) {
         $sessionObj = [ordered]@{
             agent     = "dsh"
+            slot      = $safeSlot
             sessionId = $capturedSessionId
             updatedAt = (Get-Date).ToString("o")
             lastTask  = $taskLabel
+            runId     = $runId
             exitCode  = $exitCode
         }
-        [System.IO.File]::WriteAllText($sessionFile, ($sessionObj | ConvertTo-Json -Depth 3), $utf8NoBom)
+        Write-FileAtomic -TargetPath $sessionFile -Content ($sessionObj | ConvertTo-Json -Depth 3)
     }
 
     $sessionOut = if (-not [string]::IsNullOrWhiteSpace($capturedSessionId)) { $capturedSessionId } else { "<unknown>" }
 
     Write-Output "=== Multi-Agent Execution Summary (dsh) ==="
+    Write-Output "RunId     : $runId"
     Write-Output "Task      : $taskLabel"
     Write-Output "Endpoint  : $endpointDisplay"
+    Write-Output "Slot      : $safeSlot"
     Write-Output "ExitCode  : $exitCode"
     Write-Output "SessionId : $sessionOut"
     Write-Output "ToolCalls : $toolCallCount"
     Write-Output "Logs      : $stdoutLog"
 
-    $answer = if ($finalText) { $finalText } else { ($textChunks -join "") }
+    $answer = if ($finalText) { $finalText.Trim() } else { ($textChunks -join "").Trim() }
     if ($answer) {
+        [System.IO.File]::WriteAllText($answerLog, $answer, $utf8NoBom)
         Write-Output "--- Final Answer ---"
-        Write-Output $answer.Trim()
+        if ($MaxOutputChars -gt 0 -and $answer.Length -gt $MaxOutputChars) {
+            Write-Output $answer.Substring(0, $MaxOutputChars)
+            Write-Output "[Truncated: showing first $MaxOutputChars of $($answer.Length) chars. Full answer saved to $answerLog]"
+        } else {
+            Write-Output $answer
+        }
     }
 
     if ($exitCode -ne 0) {
@@ -435,5 +496,8 @@ try {
 
     exit $exitCode
 } finally {
+    if ($generatedPatchPath -and (Test-Path -LiteralPath $generatedPatchPath)) {
+        Remove-Item -LiteralPath $generatedPatchPath -Force -ErrorAction SilentlyContinue
+    }
     Pop-Location
 }

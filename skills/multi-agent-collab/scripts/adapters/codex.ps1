@@ -17,6 +17,9 @@ param(
     [string]$Executable,
 
     [Parameter(Mandatory = $false)]
+    [int]$MaxOutputChars = 3000,
+
+    [Parameter(Mandatory = $false)]
     [switch]$DryRun
 )
 
@@ -47,6 +50,7 @@ if (-not $cliPath) {
     exit 2
 }
 
+$runId = "$(Get-Date -Format 'yyyyMMdd_HHmmss_fff')_$([guid]::NewGuid().ToString('N').Substring(0,6))"
 $logsDir = Join-Path (Join-Path $workspaceRoot "_collab") "logs"
 if (-not (Test-Path -LiteralPath $logsDir)) { New-Item -ItemType Directory -Path $logsDir -Force | Out-Null }
 
@@ -61,13 +65,14 @@ if ([string]::IsNullOrWhiteSpace($Prompt)) { Write-Error "Provide either -TaskFi
 
 $cliArgs = @("exec", "--json", "-s", $PermissionMode, "-")
 
-$timestamp = Get-Date -Format "yyyyMMdd_HHmmss"
-$stdoutLog = Join-Path $logsDir "codex_${taskLabel}_${timestamp}.ndjson"
-$stderrLog = Join-Path $logsDir "codex_${taskLabel}_${timestamp}.stderr.log"
+$stdoutLog = Join-Path $logsDir "codex_${taskLabel}_${runId}.ndjson"
+$stderrLog = Join-Path $logsDir "codex_${taskLabel}_${runId}.stderr.log"
+$answerLog = Join-Path $logsDir "codex_${taskLabel}_${runId}.answer.txt"
 
 if ($DryRun) {
     Write-Output "=== Multi-Agent Dispatcher DryRun (codex) ==="
     Write-Output "Agent     : codex"
+    Write-Output "RunId     : $runId"
     Write-Output "Workspace : $workspaceRoot"
     Write-Output "CLI       : $cliPath"
     Write-Output "Permission: $PermissionMode"
@@ -112,9 +117,22 @@ try {
     [System.IO.File]::WriteAllText($stderrLog, $stderrContent, $utf8NoBom)
 
     Write-Output "=== Multi-Agent Execution Summary (codex) ==="
+    Write-Output "RunId     : $runId"
     Write-Output "Task      : $taskLabel"
     Write-Output "ExitCode  : $exitCode"
     Write-Output "Logs      : $stdoutLog"
+
+    $trimmedOut = $stdoutContent.Trim()
+    if ($trimmedOut) {
+        [System.IO.File]::WriteAllText($answerLog, $trimmedOut, $utf8NoBom)
+        Write-Output "--- Output ---"
+        if ($MaxOutputChars -gt 0 -and $trimmedOut.Length -gt $MaxOutputChars) {
+            Write-Output $trimmedOut.Substring(0, $MaxOutputChars)
+            Write-Output "[Truncated: showing first $MaxOutputChars of $($trimmedOut.Length) chars. Full output saved to $answerLog]"
+        } else {
+            Write-Output $trimmedOut
+        }
+    }
     exit $exitCode
 } finally {
     Pop-Location

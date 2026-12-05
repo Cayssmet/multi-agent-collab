@@ -17,6 +17,9 @@ param(
     [switch]$FixWindowsAcl,
 
     [Parameter(Mandatory = $false)]
+    [switch]$SkipGitIgnore,
+
+    [Parameter(Mandatory = $false)]
     [switch]$Force
 )
 
@@ -153,6 +156,39 @@ if ($Mode -eq "multi-session") {
             Copy-Item -LiteralPath $_.FullName -Destination $adDest -Force
             Write-Output "[OK]   $adDest"
             [void]$created.Add($adDest)
+        }
+    }
+}
+
+if (-not $SkipGitIgnore) {
+    $gitDir = Join-Path $resolvedTarget ".git"
+    $gitIgnorePath = Join-Path $resolvedTarget ".gitignore"
+    if ((Test-Path -LiteralPath $gitDir) -or (Test-Path -LiteralPath $gitIgnorePath)) {
+        $existingLines = @()
+        if (Test-Path -LiteralPath $gitIgnorePath) {
+            $existingLines = [System.IO.File]::ReadAllLines($gitIgnorePath, $utf8NoBom)
+        }
+        $runtimeIgnores = @(
+            "_collab/logs/",
+            "_collab/sessions/",
+            "_collab/tmp/",
+            "_collab/REGISTRY.json"
+        )
+        $missing = @($runtimeIgnores | Where-Object { $existingLines -notcontains $_ })
+        if ($missing.Count -gt 0) {
+            $appendBlock = New-Object System.Collections.Generic.List[string]
+            if ($existingLines.Count -gt 0 -and (-not [string]::IsNullOrWhiteSpace($existingLines[-1]))) {
+                [void]$appendBlock.Add("")
+            }
+            [void]$appendBlock.Add("# multi-agent-collab runtime (auto-added by init_collab.ps1)")
+            foreach ($m in $missing) { [void]$appendBlock.Add($m) }
+            $newContent = if ($existingLines.Count -gt 0) {
+                ($existingLines -join "`n") + "`n" + ($appendBlock -join "`n") + "`n"
+            } else {
+                ($appendBlock -join "`n") + "`n"
+            }
+            [System.IO.File]::WriteAllText($gitIgnorePath, $newContent, $utf8NoBom)
+            Write-Output "[OK]   Updated $gitIgnorePath (+$($missing.Count) runtime ignore rules)"
         }
     }
 }

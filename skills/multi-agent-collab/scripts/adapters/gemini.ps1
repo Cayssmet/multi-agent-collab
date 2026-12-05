@@ -17,6 +17,9 @@ param(
     [string]$Executable,
 
     [Parameter(Mandatory = $false)]
+    [int]$MaxOutputChars = 3000,
+
+    [Parameter(Mandatory = $false)]
     [switch]$DryRun
 )
 
@@ -27,6 +30,12 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 [Console]::InputEncoding = $utf8NoBom
 [Console]::OutputEncoding = $utf8NoBom
 $OutputEncoding = $utf8NoBom
+
+# Fail-closed: Gemini CLI adapter does not guarantee a strict read-only filesystem sandbox
+if ($PermissionMode -eq "read-only") {
+    [Console]::Error.WriteLine("Gemini CLI adapter cannot enforce a read-only sandbox (fail-closed). Use -Agent dsh, claude, or codex for read-only tasks.")
+    exit 2
+}
 
 if (-not (Test-Path -LiteralPath $Workspace)) { Write-Error "Workspace directory not found: $Workspace"; exit 2 }
 $workspaceRoot = (Resolve-Path -LiteralPath $Workspace).Path
@@ -47,6 +56,7 @@ if (-not $cliPath) {
     exit 2
 }
 
+$runId = "$(Get-Date -Format 'yyyyMMdd_HHmmss_fff')_$([guid]::NewGuid().ToString('N').Substring(0,6))"
 $logsDir = Join-Path (Join-Path $workspaceRoot "_collab") "logs"
 if (-not (Test-Path -LiteralPath $logsDir)) { New-Item -ItemType Directory -Path $logsDir -Force | Out-Null }
 
@@ -59,22 +69,24 @@ if (-not [string]::IsNullOrWhiteSpace($TaskFile)) {
 }
 if ([string]::IsNullOrWhiteSpace($Prompt)) { Write-Error "Provide either -TaskFile or -Prompt."; exit 2 }
 
-$cliArgs = @("-p", "")
+# Pipe prompt via stdin (do NOT pass empty -p "")
+$cliArgs = @()
 if ($PermissionMode -eq "danger-full-access") {
     $cliArgs += @("--yolo")
 }
 
-$timestamp = Get-Date -Format "yyyyMMdd_HHmmss"
-$stdoutLog = Join-Path $logsDir "gemini_${taskLabel}_${timestamp}.log"
-$stderrLog = Join-Path $logsDir "gemini_${taskLabel}_${timestamp}.stderr.log"
+$stdoutLog = Join-Path $logsDir "gemini_${taskLabel}_${runId}.log"
+$stderrLog = Join-Path $logsDir "gemini_${taskLabel}_${runId}.stderr.log"
+$answerLog = Join-Path $logsDir "gemini_${taskLabel}_${runId}.answer.txt"
 
 if ($DryRun) {
     Write-Output "=== Multi-Agent Dispatcher DryRun (gemini) ==="
     Write-Output "Agent     : gemini"
+    Write-Output "RunId     : $runId"
     Write-Output "Workspace : $workspaceRoot"
     Write-Output "CLI       : $cliPath"
     Write-Output "Permission: $PermissionMode"
-    Write-Output "Args      : $($cliArgs -join ' ')"
+    Write-Output "Args      : $(if ($cliArgs.Count -gt 0) { $cliArgs -join ' ' } else { '<stdin>' })"
     Write-Output "PromptLen : $($Prompt.Length) chars"
     Write-Output "Log       : $stdoutLog"
     exit 0
@@ -84,8 +96,8 @@ Push-Location -LiteralPath $workspaceRoot
 try {
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = "cmd.exe"
-    $escapedArgs = ($cliArgs | ForEach-Object { if ([string]::IsNullOrEmpty($_) -or ($_ -match '[\s&()]')) { '"' + $_ + '"' } else { $_ } }) -join ' '
-    $psi.Arguments = "/d /c `"`"$cliPath`" $escapedArgs`""
+    $escapedArgs = ($cliArgs | ForEach-Object { if ($_ -match '[\s&()]') { '"' + $_ + '"' } else { $_ } }) -join ' '
+    $psi.Arguments = if ([string]::IsNullOrWhiteSpace($escapedArgs)) { "/d /c `"`"$cliPath`"`"" } else { "/d /c `"`"$cliPath`" $escapedArgs`"" }
     $psi.WorkingDirectory = $workspaceRoot
     $psi.UseShellExecute = $false
     $psi.RedirectStandardInput = $true
@@ -115,12 +127,20 @@ try {
     [System.IO.File]::WriteAllText($stderrLog, $stderrContent, $utf8NoBom)
 
     Write-Output "=== Multi-Agent Execution Summary (gemini) ==="
+    Write-Output "RunId     : $runId"
     Write-Output "Task      : $taskLabel"
     Write-Output "ExitCode  : $exitCode"
     Write-Output "Logs      : $stdoutLog"
-    if ($stdoutContent) {
+    $trimmedOut = $stdoutContent.Trim()
+    if ($trimmedOut) {
+        [System.IO.File]::WriteAllText($answerLog, $trimmedOut, $utf8NoBom)
         Write-Output "--- Final Answer ---"
-        Write-Output $stdoutContent.Trim()
+        if ($MaxOutputChars -gt 0 -and $trimmedOut.Length -gt $MaxOutputChars) {
+            Write-Output $trimmedOut.Substring(0, $MaxOutputChars)
+            Write-Output "[Truncated: showing first $MaxOutputChars of $($trimmedOut.Length) chars. Full output saved to $answerLog]"
+        } else {
+            Write-Output $trimmedOut
+        }
     }
     exit $exitCode
 } finally {

@@ -23,6 +23,9 @@ param(
     [string]$SessionId,
 
     [Parameter(Mandatory = $false)]
+    [string]$SessionSlot = "default",
+
+    [Parameter(Mandatory = $false)]
     [string]$DshCmd,
 
     [Parameter(Mandatory = $false)]
@@ -38,6 +41,12 @@ param(
     [string[]]$LockPaths,
 
     [Parameter(Mandatory = $false)]
+    [int]$MaxOutputChars = 3000,
+
+    [Parameter(Mandatory = $false)]
+    [switch]$NoScopeCheck,
+
+    [Parameter(Mandatory = $false)]
     [switch]$DryRun
 )
 
@@ -47,6 +56,8 @@ $forward = @{
     Agent          = "dsh"
     Workspace      = $Workspace
     PermissionMode = $PermissionMode
+    SessionSlot    = $SessionSlot
+    MaxOutputChars = $MaxOutputChars
 }
 if (-not [string]::IsNullOrWhiteSpace($TaskFile)) { $forward["TaskFile"] = $TaskFile }
 if (-not [string]::IsNullOrWhiteSpace($Prompt)) { $forward["Prompt"] = $Prompt }
@@ -58,6 +69,7 @@ if (-not [string]::IsNullOrWhiteSpace($Endpoint)) { $forward["Endpoint"] = $Endp
 if (-not [string]::IsNullOrWhiteSpace($EndpointConfig)) { $forward["EndpointConfig"] = $EndpointConfig }
 if (-not [string]::IsNullOrWhiteSpace($PatchFile)) { $forward["PatchFile"] = $PatchFile }
 if ($LockPaths) { $forward["LockPaths"] = $LockPaths }
+if ($NoScopeCheck) { $forward["NoScopeCheck"] = $true }
 if ($DryRun) { $forward["DryRun"] = $true }
 
 & $dispatchScript @forward

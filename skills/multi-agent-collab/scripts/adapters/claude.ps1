@@ -20,7 +20,13 @@ param(
     [string]$SessionId,
 
     [Parameter(Mandatory = $false)]
+    [string]$SessionSlot = "default",
+
+    [Parameter(Mandatory = $false)]
     [string]$Executable,
+
+    [Parameter(Mandatory = $false)]
+    [int]$MaxOutputChars = 3000,
 
     [Parameter(Mandatory = $false)]
     [switch]$DryRun
@@ -34,10 +40,20 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 [Console]::OutputEncoding = $utf8NoBom
 $OutputEncoding = $utf8NoBom
 
-if (-not (Test-Path -LiteralPath $Workspace)) {
-    Write-Error "Workspace directory not found: $Workspace"
-    exit 2
+function Write-FileAtomic {
+    param([string]$TargetPath, [string]$Content)
+    $tmp = "$TargetPath.tmp.$PID.$([guid]::NewGuid().ToString('N').Substring(0,8))"
+    [System.IO.File]::WriteAllText($tmp, $Content, $utf8NoBom)
+    try {
+        if (Test-Path -LiteralPath $TargetPath) { [System.IO.File]::Replace($tmp, $TargetPath, [NullString]::Value) }
+        else { [System.IO.File]::Move($tmp, $TargetPath) }
+    } catch {
+        if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+        throw
+    }
 }
+
+if (-not (Test-Path -LiteralPath $Workspace)) { Write-Error "Workspace directory not found: $Workspace"; exit 2 }
 $workspaceRoot = (Resolve-Path -LiteralPath $Workspace).Path
 
 $cliPath = $null
@@ -56,10 +72,14 @@ if (-not $cliPath) {
     exit 2
 }
 
+$runId = "$(Get-Date -Format 'yyyyMMdd_HHmmss_fff')_$([guid]::NewGuid().ToString('N').Substring(0,6))"
+$safeSlot = ($SessionSlot -replace '[^a-zA-Z0-9_-]', '_')
+if ([string]::IsNullOrWhiteSpace($safeSlot)) { $safeSlot = "default" }
+
 $collabDir = Join-Path $workspaceRoot "_collab"
 $logsDir = Join-Path $collabDir "logs"
 $sessionsDir = Join-Path $collabDir "sessions"
-$sessionFile = Join-Path $sessionsDir "claude_session.json"
+$sessionFile = Join-Path $sessionsDir "claude_${safeSlot}_session.json"
 foreach ($d in @($logsDir, $sessionsDir)) {
     if (-not (Test-Path -LiteralPath $d)) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
 }
@@ -93,16 +113,18 @@ if (-not [string]::IsNullOrWhiteSpace($effectiveSessionId)) {
     $cliArgs += @("--resume", $effectiveSessionId)
 }
 
-$timestamp = Get-Date -Format "yyyyMMdd_HHmmss"
-$stdoutLog = Join-Path $logsDir "claude_${taskLabel}_${timestamp}.json"
-$stderrLog = Join-Path $logsDir "claude_${taskLabel}_${timestamp}.stderr.log"
+$stdoutLog = Join-Path $logsDir "claude_${taskLabel}_${runId}.json"
+$stderrLog = Join-Path $logsDir "claude_${taskLabel}_${runId}.stderr.log"
+$answerLog = Join-Path $logsDir "claude_${taskLabel}_${runId}.answer.txt"
 
 if ($DryRun) {
     Write-Output "=== Multi-Agent Dispatcher DryRun (claude) ==="
     Write-Output "Agent     : claude"
+    Write-Output "RunId     : $runId"
     Write-Output "Workspace : $workspaceRoot"
     Write-Output "CLI       : $cliPath"
     Write-Output "Permission: $PermissionMode"
+    Write-Output "Slot      : $safeSlot"
     Write-Output "Args      : $($cliArgs -join ' ')"
     Write-Output "PromptLen : $($Prompt.Length) chars"
     Write-Output "Log       : $stdoutLog"
@@ -154,18 +176,27 @@ try {
     }
 
     if (-not [string]::IsNullOrWhiteSpace($capturedSession)) {
-        $sObj = [ordered]@{ agent = "claude"; sessionId = $capturedSession; updatedAt = (Get-Date).ToString("o"); lastTask = $taskLabel; exitCode = $exitCode }
-        [System.IO.File]::WriteAllText($sessionFile, ($sObj | ConvertTo-Json -Depth 3), $utf8NoBom)
+        $sObj = [ordered]@{ agent = "claude"; slot = $safeSlot; sessionId = $capturedSession; updatedAt = (Get-Date).ToString("o"); lastTask = $taskLabel; runId = $runId; exitCode = $exitCode }
+        Write-FileAtomic -TargetPath $sessionFile -Content ($sObj | ConvertTo-Json -Depth 3)
     }
 
     Write-Output "=== Multi-Agent Execution Summary (claude) ==="
+    Write-Output "RunId     : $runId"
     Write-Output "Task      : $taskLabel"
+    Write-Output "Slot      : $safeSlot"
     Write-Output "ExitCode  : $exitCode"
     Write-Output "SessionId : $(if ($capturedSession) { $capturedSession } else { '<unknown>' })"
     Write-Output "Logs      : $stdoutLog"
+    $answer = $answer.Trim()
     if ($answer) {
+        [System.IO.File]::WriteAllText($answerLog, $answer, $utf8NoBom)
         Write-Output "--- Final Answer ---"
-        Write-Output $answer.Trim()
+        if ($MaxOutputChars -gt 0 -and $answer.Length -gt $MaxOutputChars) {
+            Write-Output $answer.Substring(0, $MaxOutputChars)
+            Write-Output "[Truncated: showing first $MaxOutputChars of $($answer.Length) chars. Full answer saved to $answerLog]"
+        } else {
+            Write-Output $answer
+        }
     }
     exit $exitCode
 } finally {

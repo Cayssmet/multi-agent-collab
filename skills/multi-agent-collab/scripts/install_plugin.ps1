@@ -71,8 +71,27 @@ foreach ($rootFile in @("plugin.json", "README.md", "CHANGELOG.md", "LICENSE", "
 }
 
 # Copy skills in-place to avoid watcher handle lock errors while Antigravity is running
-Get-ChildItem -LiteralPath (Join-Path $sourceRoot "skills") | ForEach-Object {
+$srcSkillsDir = Join-Path $sourceRoot "skills"
+Get-ChildItem -LiteralPath $srcSkillsDir | ForEach-Object {
     Copy-Item -LiteralPath $_.FullName -Destination $destSkills -Recurse -Force
+}
+
+# Remove orphan files in installed skills that no longer exist in source (without deleting watched dir handles)
+$srcRelFiles = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
+$srcSkillsPrefix = $srcSkillsDir.TrimEnd('\') + '\'
+Get-ChildItem -LiteralPath $srcSkillsDir -Recurse -File | ForEach-Object {
+    [void]$srcRelFiles.Add($_.FullName.Substring($srcSkillsPrefix.Length))
+}
+$destSkillsPrefix = $destSkills.TrimEnd('\') + '\'
+$orphansRemoved = 0
+Get-ChildItem -LiteralPath $destSkills -Recurse -File | ForEach-Object {
+    $rel = $_.FullName.Substring($destSkillsPrefix.Length)
+    if (-not $srcRelFiles.Contains($rel)) {
+        try {
+            Remove-Item -LiteralPath $_.FullName -Force
+            $orphansRemoved++
+        } catch {}
+    }
 }
 
 # Best-effort cleanup of legacy agy-dsh-collab plugin directory

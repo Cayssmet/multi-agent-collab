@@ -18,18 +18,20 @@
    ```powershell
    powershell -NoProfile -ExecutionPolicy Bypass -File _collab\lock_manager.ps1 -Action status
    ```
-2. **改文件前先占锁（冲突即停）**：为本对话起一个简短会话名（如 `dsh-flight`、`dsh-ui`），认领自己要改的目录：
+2. **改文件前先占锁（冲突即停）**：为本对话起一个简短会话名（如 `dsh-flight`、`dsh-ui`），认领自己要改的目录，并记下输出的 `OWNER_TOKEN`：
    ```powershell
    powershell -NoProfile -ExecutionPolicy Bypass -File _collab\lock_manager.ps1 -Action claim -SessionId "<你的会话名>" -Agent dsh -Paths "<目录1>","<目录2>" -Task "<任务简述>"
    ```
-   - 若返回退出码 `3`（`[LOCK CONFLICT]`），说明另一活跃对话正在改重叠目录，**严禁强行修改**，请先告知用户或改做不重叠模块。
+   - 返回退出码 `3`（`[LOCK CONFLICT]`）：另一活跃对话正锁定重叠目录，**严禁强行修改**；
+   - 返回退出码 `4`（`[LOCK ERROR]`）：`REGISTRY.json` 损坏（fail-closed 保护），请先人工检查修复；
+   - 长任务需要续租时运行：`_collab\lock_manager.ps1 -Action renew -SessionId "<你的会话名>" -OwnerToken "<token>"`。
 3. **完工写分片状态 + 追加日志**：
    - 将本轮进展、改动文件、验证结果与未决事项写入 `_collab/state/<你的会话名>.md`（≤ 40 行）；
    - 在 `_collab/HANDOFF_LOG.md` 末尾追加一条精简交接记录；
    - 若当前没有其他活跃对话冲突（或用户明确要求汇总），再将各 `_collab/state/*.md` 合并整理进 `_collab/STATUS.md`。
-4. **完工释放目录锁**：
+4. **完工凭 Token 释放目录锁**：
    ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File _collab\lock_manager.ps1 -Action release -SessionId "<你的会话名>"
+   powershell -NoProfile -ExecutionPolicy Bypass -File _collab\lock_manager.ps1 -Action release -SessionId "<你的会话名>" -OwnerToken "<token>"
    ```
 
 ## 硬约束

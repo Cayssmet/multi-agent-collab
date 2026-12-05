@@ -10,10 +10,10 @@
 
 | 核心能力 | 实际价值 |
 | :--- | :--- |
-| **统括 + 执行分流（省额度）** | Antigravity 只负责规划、拆任务单、审代码 diff 与验收；把大范围代码检索、长日志分析、反复编译调试外包给 DSH 等下级 Agent，并限制回执 `≤ 40 行`。 |
-| **同工作区多对话防撞车** | 通过 `_collab/REGISTRY.json` 租约式目录锁阻止并发写冲突（重叠即拒绝，退出码 `3`）；多对话各自写 `_collab/state/<session>.md` 分片状态，不互相覆盖 `STATUS.md`。 |
-| **多 Agent 可插拔协同** | 统一入口 `dispatch.ps1`，内置 `dsh`、`claude`、`codex`、`gemini` 四套适配器，一套任务单协议调度多种 Agent。 |
-| **可视化中转站配置（默认官方）** | 双击 `gui.cmd` 打开 Windows 原生界面，默认走官方通道；支持 OpenAI / Anthropic / Gemini 中转站，填好 URL 和密钥后可**一键拉取模型清单下拉选择**并离线校验。 |
+| **统括 + 执行分流（省额度）** | Antigravity 只负责规划、拆任务单、审代码 diff 与验收；把大范围代码检索、长日志分析、反复编译调试外包给 DSH 等下级 Agent，并强制截断终端回显（默认 `3000` 字符，全文落盘）。 |
+| **真·并发目录锁 + 越界审计** | `lock_manager.ps1` 采用 Windows 命名 `Mutex` + 原子替换写盘 + `ownerToken` + 路径规范化（防 `src/../lib` 绕过）+ 损坏 JSON fail-closed；`dispatch.ps1` 事后自动跑 `git status` 审计越界修改（越界返回退出码 `5`）。 |
+| **多 Agent 可插拔协同** | 统一入口 `dispatch.ps1`，内置 `dsh`、`claude`、`codex`、`gemini` 四套适配器，支持 `-SessionSlot` 并发隔离，不支持的能力严格 fail-closed 报错而非静默忽略。 |
+| **可视化中转站配置（默认官方）** | 双击 `gui.cmd` 打开 Windows 原生界面，默认走官方通道；API Key 采用 Windows **DPAPI** 加密保存，支持 OpenAI / Anthropic / Gemini 中转站**一键拉取模型清单下拉选择**与离线校验。 |
 
 ```text
 Antigravity (统括 / Coordinator)
@@ -124,12 +124,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\skills\multi-agent-collab\
 
 | 常用参数 | 说明 |
 | :--- | :--- |
-| `-Agent` | 执行器：`dsh`（默认）/ `claude` / `codex` / `gemini` |
-| `-LockPaths` | 自动在 `_collab/REGISTRY.json` 申请目录锁，冲突立即退出（码 `3`），完工自动释放 |
+| `-Agent` | 执行器：`dsh`（默认）/ `claude` / `codex` / `gemini`（`gemini` 拒绝 `read-only`；`codex`/`gemini` 拒绝 `-ReuseSession`） |
+| `-LockPaths` | 自动以独立 `ownerToken` 申请目录锁、注入 Prompt 范围提示、事后校验 `git status` 越界（越界返回 `5`），完工自动释放 |
 | `-PermissionMode` | `workspace-write`（默认）/ `read-only`（纯盘点）/ `danger-full-access`（仅在确认后使用） |
-| `-ReuseSession` | 续跑该 Agent 上一次会话（记录于 `_collab/sessions/<agent>_session.json`） |
+| `-ReuseSession` / `-SessionSlot` | 按槽位续跑会话（`_collab/sessions/<agent>_<slot>_session.json`），避免并发互相覆盖 session ID |
+| `-MaxOutputChars` | stdout 截断上限（默认 `3000` 字符，完整回答落盘到 `_collab/logs/*.answer.txt`） |
 | `-AddDir` | （DSH）在 `workspace-write` 下按需放行额外目录（如外部工具链或共享 `.git`） |
-| `-Endpoint` | （DSH）单次指定通道：`official` 或 GUI 里保存的中转站配置名 |
+| `-Endpoint` | （DSH）单次指定通道：`official` 或 GUI 里保存的中转站配置名（每次运行使用独立临时 patch 文件，并发不串台） |
 | `-DryRun` | 仅打印解析结果与参数，不真正发起调用 |
 
 ### 3. 多对话并行防撞车
@@ -151,7 +152,21 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\skills\multi-agent-collab\
 2. **添加中转站**：填写「配置名称」→ 选「接口协议」（`openai-completions` / `anthropic-messages` / `openai-responses` / `google-generative-ai`）→ 填「Base URL」与「API Key」→ 点击 **「拉取模型」** 自动获取可用模型列表并下拉选择。
 3. **验证并启用**：点 **「校验配置」** 可离线验证 DSH 配置 Schema（**不消耗 API 额度**）→ 点 **「保存配置」** → 如需设为全局默认，在顶部下拉框选该配置并点 **「设为当前默认」**。
 
-> **密钥安全**：所有中转站配置与 API Key 仅保存在本机 `~/.dsh/multi-agent-endpoints.json`，运行时只通过子进程环境变量 `AGY_DSH_RELAY_API_KEY` 注入，绝不写入项目仓库、patch YAML 或日志。
+> **密钥安全**：所有中转站配置仅保存在本机 `~/.dsh/multi-agent-endpoints.json`，API Key 经 **Windows DPAPI (`CurrentUser`)** 加密存储（`apiKeyProtected`），运行时只通过子进程环境变量 `AGY_DSH_RELAY_API_KEY` 注入，绝不写入项目仓库、patch YAML 或日志。
+
+### 5. 运行自动化测试（含 10 轮多进程并发抢锁压测）
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\run_tests.ps1
+```
+
+---
+
+## 适用范围与安全边界（请如实预期）
+
+- **平台定位**：当前为 **Windows-first（PowerShell 5.1+）** 工具包，插件清单面向 Antigravity；在纯 DSH 环境下可使用 `init_collab.ps1 -Mode multi-session` 独立部署。
+- **工程护栏 ≠ 安全沙箱**：命名 Mutex 锁 + Git 越界审计用于防止**正常协作的多 Agent/多对话误改冲突**；它**不能**替代 OS/容器级安全边界来抵御恶意 Prompt Injection。请勿在不受信任仓库中开启 `danger-full-access`。
+- **推荐安装方式**：优先使用全局插件（`install.cmd`）而非 `-IncludeGeminiRule` 把 `.ps1` 拷贝进业务仓库，避免执行器改动仓库内脚本。
+- **后续路线图**：Git worktree 分支隔离并行、跨平台 Shell/Node 版、DSH 原生 bundle 适配。
 
 ---
 

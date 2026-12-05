@@ -20,7 +20,32 @@ try {
 
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
+Add-Type -AssemblyName System.Security
 [System.Windows.Forms.Application]::EnableVisualStyles()
+
+function Protect-ApiKeyDpapi {
+    param([string]$PlainKey)
+    if ([string]::IsNullOrWhiteSpace($PlainKey)) { return "" }
+    $rawBytes = [System.Text.Encoding]::UTF8.GetBytes($PlainKey)
+    $encBytes = [System.Security.Cryptography.ProtectedData]::Protect(
+        $rawBytes,
+        $null,
+        [System.Security.Cryptography.DataProtectionScope]::CurrentUser
+    )
+    return [System.Convert]::ToBase64String($encBytes)
+}
+
+function Unprotect-ApiKeyDpapi {
+    param([string]$ProtectedBase64)
+    if ([string]::IsNullOrWhiteSpace($ProtectedBase64)) { return "" }
+    $encBytes = [System.Convert]::FromBase64String($ProtectedBase64)
+    $rawBytes = [System.Security.Cryptography.ProtectedData]::Unprotect(
+        $encBytes,
+        $null,
+        [System.Security.Cryptography.DataProtectionScope]::CurrentUser
+    )
+    return [System.Text.Encoding]::UTF8.GetString($rawBytes)
+}
 
 function ConvertTo-YamlSingleQuoted {
     param([string]$Value)
@@ -201,12 +226,18 @@ function Load-EndpointState {
                 }
                 if ($parsed.PSObject.Properties["profiles"] -and $parsed.profiles) {
                     foreach ($p in $parsed.profiles) {
+                        $decodedKey = ""
+                        if ($p.PSObject.Properties["apiKeyProtected"] -and -not [string]::IsNullOrWhiteSpace($p.apiKeyProtected)) {
+                            try { $decodedKey = Unprotect-ApiKeyDpapi -ProtectedBase64 ([string]$p.apiKeyProtected) } catch { $decodedKey = "" }
+                        } elseif ($p.PSObject.Properties["apiKey"] -and $p.apiKey) {
+                            $decodedKey = [string]$p.apiKey
+                        }
                         [void]$state.profiles.Add([PSCustomObject]@{
                             name     = [string]$p.name
                             protocol = [string]$p.protocol
                             baseUrl  = [string]$p.baseUrl
                             model    = [string]$p.model
-                            apiKey   = if ($p.PSObject.Properties["apiKey"] -and $p.apiKey) { [string]$p.apiKey } else { "" }
+                            apiKey   = $decodedKey
                         })
                     }
                 }
@@ -226,26 +257,35 @@ function Save-EndpointState {
         New-Item -ItemType Directory -Path $parent -Force | Out-Null
     }
     $outObj = [ordered]@{
+        schemaVersion = 2
         activeProfile = $State.activeProfile
         profiles      = @($State.profiles | ForEach-Object {
             [ordered]@{
-                name     = $_.name
-                protocol = $_.protocol
-                baseUrl  = $_.baseUrl
-                model    = $_.model
-                apiKey   = $_.apiKey
+                name            = $_.name
+                protocol        = $_.protocol
+                baseUrl         = $_.baseUrl
+                model           = $_.model
+                apiKeyProtected = (Protect-ApiKeyDpapi -PlainKey $_.apiKey)
             }
         })
     }
     $json = $outObj | ConvertTo-Json -Depth 5
-    [System.IO.File]::WriteAllText($Path, $json, $utf8NoBom)
+    $tmp = "$Path.tmp.$PID.$([guid]::NewGuid().ToString('N').Substring(0,8))"
+    [System.IO.File]::WriteAllText($tmp, $json, $utf8NoBom)
+    try {
+        if (Test-Path -LiteralPath $Path) { [System.IO.File]::Replace($tmp, $Path, [NullString]::Value) }
+        else { [System.IO.File]::Move($tmp, $Path) }
+    } catch {
+        if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+        throw
+    }
 }
 
 $script:state = Load-EndpointState -Path $ConfigPath
 $officialLabel = "official (官方默认)"
 
 $form = New-Object System.Windows.Forms.Form
-$form.Text = "Multi-Agent Collab 通道与模型配置 (v2.0.0)"
+$form.Text = "Multi-Agent Collab 通道与模型配置 (v2.2.0)"
 $form.Size = New-Object System.Drawing.Size(620, 520)
 $form.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::FixedDialog
 $form.MaximizeBox = $false
@@ -666,8 +706,12 @@ if ($SmokeTest) {
     $sampleGemini = [PSCustomObject]@{ models = @([PSCustomObject]@{ name = "models/gemini-2.5-pro" }) }
     $extractedG = Extract-ModelIdsFromResponse -Resp $sampleGemini
     if ($extractedG[0] -ne 'gemini-2.5-pro') { throw "Unexpected Gemini model extraction: $($extractedG[0])" }
+    $dpapiEnc = Protect-ApiKeyDpapi -PlainKey "test-secret-roundtrip"
+    if ([string]::IsNullOrWhiteSpace($dpapiEnc) -or ($dpapiEnc -eq "test-secret-roundtrip")) { throw "DPAPI protect did not encrypt" }
+    $dpapiDec = Unprotect-ApiKeyDpapi -ProtectedBase64 $dpapiEnc
+    if ($dpapiDec -ne "test-secret-roundtrip") { throw "DPAPI unprotect mismatch" }
     $form.Dispose()
-    Write-Output "[GUI SMOKE OK] Form, model ComboBox, fetch URL builders, and parsers verified (activeProfile=$($script:state.activeProfile), protocols=$($cmbProto.Items.Count))."
+    Write-Output "[GUI SMOKE OK] Form, model ComboBox, fetch URL builders, parsers, and DPAPI verified (activeProfile=$($script:state.activeProfile), protocols=$($cmbProto.Items.Count))."
     exit 0
 }
 
