@@ -2,6 +2,14 @@
 
 本项目遵循[语义化版本（SemVer）](https://semver.org/lang/zh-CN/)，唯一版本号来源为 [`plugin.json`](plugin.json)。
 
+## [2.1.0] - 2026-12-05
+
+### 新增
+- **纯多对话极简部署模式（`-Mode multi-session`）**：为仅使用 DSH（或任意单一 Agent）在同工作区开多对话的场景新增 `init_collab.ps1 -Mode multi-session` 与专属模板 `AGENTS_multi_session.md`，仅部署 `AGENTS.md`（内置 `lock_manager.ps1` 现成命令）、`_collab/lock_manager.ps1`、`_collab/REGISTRY.json`、`_collab/state/`、`_collab/STATUS.md` 与 `HANDOFF_LOG.md`，不生成多余的 `GEMINI.md` 或外部适配器。
+
+### 文档
+- 按「用处 → 安装 → 使用 → 问题排查」结构重构 `README.md`，补充纯 DSH 多对话极简部署命令。
+
 ## [2.0.0] - 2026-12-05
 
 ### 架构升级：重塑为 `multi-agent-collab`

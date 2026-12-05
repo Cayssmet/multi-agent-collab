@@ -81,9 +81,16 @@ multi-agent-collab/
   产物位于 `dist/multi-agent-collab-v<版本>.zip`，解压即为一个干净的 `multi-agent-collab/` 文件夹。
 - **不装全局插件，直接部署进单个项目**：
   ```powershell
+  # 完整多 Agent 协同模式
   powershell -NoProfile -ExecutionPolicy Bypass -File .\skills\multi-agent-collab\scripts\init_collab.ps1 `
     -TargetDir "D:\your-project" `
     -IncludeGeminiRule
+
+  # 纯 DSH / 单 Agent 同工作区多对话极简模式（不生成 GEMINI.md 与外部适配器）
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\skills\multi-agent-collab\scripts\init_collab.ps1 `
+    -TargetDir "D:\your-dsh-project" `
+    -Mode multi-session `
+    -FixWindowsAcl
   ```
 
 ---

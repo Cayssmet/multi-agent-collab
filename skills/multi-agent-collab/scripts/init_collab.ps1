@@ -7,6 +7,10 @@ param(
     [string]$ProjectName,
 
     [Parameter(Mandatory = $false)]
+    [ValidateSet("full", "multi-session")]
+    [string]$Mode = "full",
+
+    [Parameter(Mandatory = $false)]
     [switch]$IncludeGeminiRule,
 
     [Parameter(Mandatory = $false)]
@@ -51,24 +55,39 @@ $logsDir = Join-Path $collabDir "logs"
 $stateDir = Join-Path $collabDir "state"
 $sessionsDir = Join-Path $collabDir "sessions"
 
-foreach ($dir in @($collabDir, $tasksDir, $reportsDir, $logsDir, $stateDir, $sessionsDir)) {
+$dirsToCreate = if ($Mode -eq "multi-session") {
+    @($collabDir, $stateDir, $logsDir)
+} else {
+    @($collabDir, $tasksDir, $reportsDir, $logsDir, $stateDir, $sessionsDir)
+}
+
+foreach ($dir in $dirsToCreate) {
     if (-not (Test-Path -LiteralPath $dir)) {
         New-Item -ItemType Directory -Path $dir -Force | Out-Null
     }
 }
 
-$fileMap = @(
-    @{ Template = "AGENTS.md";               Dest = (Join-Path $resolvedTarget "AGENTS.md") },
-    @{ Template = "STATUS.md";               Dest = (Join-Path $collabDir "STATUS.md") },
-    @{ Template = "HANDOFF_LOG.md";          Dest = (Join-Path $collabDir "HANDOFF_LOG.md") },
-    @{ Template = "REGISTRY.json";           Dest = (Join-Path $collabDir "REGISTRY.json") },
-    @{ Template = "TEMPLATE.md";             Dest = (Join-Path $tasksDir "TEMPLATE.md") },
-    @{ Template = "T-000_context_export.md"; Dest = (Join-Path $tasksDir "T-000_context_export.md") },
-    @{ Template = "reports_README.md";       Dest = (Join-Path $reportsDir "README.md") }
-)
+if ($Mode -eq "multi-session") {
+    $fileMap = @(
+        @{ Template = "AGENTS_multi_session.md"; Dest = (Join-Path $resolvedTarget "AGENTS.md") },
+        @{ Template = "STATUS.md";               Dest = (Join-Path $collabDir "STATUS.md") },
+        @{ Template = "HANDOFF_LOG.md";          Dest = (Join-Path $collabDir "HANDOFF_LOG.md") },
+        @{ Template = "REGISTRY.json";           Dest = (Join-Path $collabDir "REGISTRY.json") }
+    )
+} else {
+    $fileMap = @(
+        @{ Template = "AGENTS.md";               Dest = (Join-Path $resolvedTarget "AGENTS.md") },
+        @{ Template = "STATUS.md";               Dest = (Join-Path $collabDir "STATUS.md") },
+        @{ Template = "HANDOFF_LOG.md";          Dest = (Join-Path $collabDir "HANDOFF_LOG.md") },
+        @{ Template = "REGISTRY.json";           Dest = (Join-Path $collabDir "REGISTRY.json") },
+        @{ Template = "TEMPLATE.md";             Dest = (Join-Path $tasksDir "TEMPLATE.md") },
+        @{ Template = "T-000_context_export.md"; Dest = (Join-Path $tasksDir "T-000_context_export.md") },
+        @{ Template = "reports_README.md";       Dest = (Join-Path $reportsDir "README.md") }
+    )
 
-if ($IncludeGeminiRule) {
-    $fileMap += @{ Template = "GEMINI.md"; Dest = (Join-Path $resolvedTarget "GEMINI.md") }
+    if ($IncludeGeminiRule) {
+        $fileMap += @{ Template = "GEMINI.md"; Dest = (Join-Path $resolvedTarget "GEMINI.md") }
+    }
 }
 
 $created = New-Object System.Collections.Generic.List[string]
@@ -96,7 +115,18 @@ foreach ($entry in $fileMap) {
     [void]$created.Add($destPath)
 }
 
-if ($IncludeGeminiRule) {
+if ($Mode -eq "multi-session") {
+    $lockSrc = Join-Path $PSScriptRoot "lock_manager.ps1"
+    $lockDest = Join-Path $collabDir "lock_manager.ps1"
+    if ((Test-Path -LiteralPath $lockDest) -and (-not $Force)) {
+        Write-Output "[SKIP] $lockDest (already exists; use -Force to overwrite)"
+        [void]$skipped.Add($lockDest)
+    } else {
+        Copy-Item -LiteralPath $lockSrc -Destination $lockDest -Force
+        Write-Output "[OK]   $lockDest"
+        [void]$created.Add($lockDest)
+    }
+} elseif ($IncludeGeminiRule) {
     $standaloneScripts = @("dispatch.ps1", "lock_manager.ps1", "run_dsh.ps1")
     foreach ($scriptName in $standaloneScripts) {
         $src = Join-Path $PSScriptRoot $scriptName
@@ -146,8 +176,14 @@ Write-Output ""
 Write-Output "=== Multi-Agent Collab Bootstrap Summary ==="
 Write-Output "Workspace : $resolvedTarget"
 Write-Output "Project   : $ProjectName"
+Write-Output "Mode      : $Mode"
 Write-Output "Created   : $($created.Count)"
 Write-Output "Skipped   : $($skipped.Count)"
 Write-Output ""
-Write-Output "Next (optional, if you already have DSH/Agent GUI history for this project):"
-Write-Output 'Paste into GUI: "Please execute _collab/tasks/T-000_context_export.md strictly, update _collab/STATUS.md (or _collab/state/<session>.md if concurrent), write _collab/reports/T-000_report.md, and append _collab/HANDOFF_LOG.md."'
+if ($Mode -eq "multi-session") {
+    Write-Output "Ready for multi-session collaboration (e.g. multiple DSH conversations in this workspace)."
+    Write-Output "Sessions automatically read AGENTS.md and use _collab\lock_manager.ps1 + _collab\state\<session>.md."
+} else {
+    Write-Output "Next (optional, if you already have DSH/Agent GUI history for this project):"
+    Write-Output 'Paste into GUI: "Please execute _collab/tasks/T-000_context_export.md strictly, update _collab/STATUS.md (or _collab/state/<session>.md if concurrent), write _collab/reports/T-000_report.md, and append _collab/HANDOFF_LOG.md."'
+}

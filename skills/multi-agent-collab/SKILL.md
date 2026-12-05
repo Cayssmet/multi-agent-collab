@@ -21,7 +21,8 @@ All helper scripts live alongside this skill (`<skill-dir>\scripts\`):
    ```powershell
    powershell -NoProfile -ExecutionPolicy Bypass -File "<skill-dir>\scripts\init_collab.ps1" -TargetDir "<workspace-root>"
    ```
-   - Add `-IncludeGeminiRule` only when deploying standalone into a workspace for teammates without the global plugin.
+   - Add `-Mode multi-session` for pure single-agent / DSH-only multi-conversation workspaces (deploys `AGENTS.md` with built-in `lock_manager.ps1` commands + `_collab/lock_manager.ps1` + `_collab/REGISTRY.json` + `_collab/state/`, without `GEMINI.md` or external adapters).
+   - Add `-IncludeGeminiRule` only when deploying standalone into a workspace for teammates without the global plugin (in default `-Mode full`).
    - Add `-FixWindowsAcl` when explicitly fixing Windows DSH `Win32 5` sandbox ACL issues.
 2. If the user has existing project history inside an open desktop agent GUI (e.g. DSH Desktop), ask them to paste:
    > Please execute `_collab/tasks/T-000_context_export.md` strictly, update `_collab/STATUS.md` (or `_collab/state/<session>.md` if concurrent), write `_collab/reports/T-000_report.md`, and append `_collab/HANDOFF_LOG.md`.
