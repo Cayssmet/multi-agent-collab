@@ -628,14 +628,17 @@ try {
     <!-- Header -->
     <Border Grid.Row="0" Background="{DynamicResource HeaderBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,0,0,1" Padding="18,12">
       <DockPanel LastChildFill="False">
-        <StackPanel DockPanel.Dock="Left" Orientation="Vertical">
-          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <TextBlock Text="Multi-Agent Collab" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource PrimaryText}" VerticalAlignment="Center"/>
-            <Border Background="{DynamicResource BadgeBg}" CornerRadius="10" Padding="8,2" Margin="10,0,0,0" VerticalAlignment="Center">
-              <TextBlock x:Name="TxtVersionBadge" Text="v3.0.0" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource BadgeText}"/>
-            </Border>
+        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+          <Image x:Name="ImgHeaderIcon" Width="32" Height="32" Margin="0,0,12,0" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
+          <StackPanel Orientation="Vertical" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <TextBlock Text="Multi-Agent Collab" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource PrimaryText}" VerticalAlignment="Center"/>
+              <Border Background="{DynamicResource BadgeBg}" CornerRadius="10" Padding="8,2" Margin="10,0,0,0" VerticalAlignment="Center">
+                <TextBlock x:Name="TxtVersionBadge" Text="v3.0.1" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource BadgeText}"/>
+              </Border>
+            </StackPanel>
+            <TextBlock x:Name="TxtAppSubtitle" Text="Unified Multi-Host Setup, Relay APIs &amp; Mutex Lock Monitor" FontSize="12" Foreground="{DynamicResource SecondaryText}" Margin="0,2,0,0"/>
           </StackPanel>
-          <TextBlock x:Name="TxtAppSubtitle" Text="Unified Multi-Host Setup, Relay APIs &amp; Mutex Lock Monitor" FontSize="12" Foreground="{DynamicResource SecondaryText}" Margin="0,2,0,0"/>
         </StackPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
           <Button x:Name="BtnToggleLang" Style="{StaticResource SubtleBtn}" Content="中文" Margin="0,0,8,0" MinWidth="64"/>
@@ -911,7 +914,7 @@ $window = [Windows.Markup.XamlReader]::Parse($xaml)
 
 # Bind controls
 $ctrlNames = @(
-    "TxtVersionBadge", "TxtAppSubtitle", "BtnToggleLang", "BtnToggleTheme", "MainTabs",
+    "ImgHeaderIcon", "TxtVersionBadge", "TxtAppSubtitle", "BtnToggleLang", "BtnToggleTheme", "MainTabs",
     "TabDeploy", "TabEndpoints", "TabLocks", "TabDoctor",
     "TxtCardHostsTitle", "TxtCardHostsDesc", "ChkHostAntigravity", "LblHostAntigravity",
     "ChkHostClaude", "LblHostClaude", "ChkHostCodex", "LblHostCodex", "ChkHostCursor", "LblHostCursor",
@@ -936,6 +939,22 @@ foreach ($n in $ctrlNames) {
 }
 
 $ui["TxtVersionBadge"].Text = "v$pkgVersion"
+$iconFile = Join-Path (Split-Path -Parent $scriptsDir) "assets\app.ico"
+if (Test-Path -LiteralPath $iconFile) {
+    try {
+        $icoBytes = [System.IO.File]::ReadAllBytes($iconFile)
+        $icoStream = New-Object System.IO.MemoryStream(, $icoBytes)
+        $bmpImg = New-Object System.Windows.Media.Imaging.BitmapImage
+        $bmpImg.BeginInit()
+        $bmpImg.CacheOption = [System.Windows.Media.Imaging.BitmapCacheOption]::OnLoad
+        $bmpImg.StreamSource = $icoStream
+        $bmpImg.EndInit()
+        $bmpImg.Freeze()
+        $icoStream.Dispose()
+        $window.Icon = $bmpImg
+        $ui["ImgHeaderIcon"].Source = $bmpImg
+    } catch {}
+}
 @("openai-completions", "anthropic-messages", "openai-responses", "google-generative-ai") | ForEach-Object {
     [void]$ui["CmbProtocol"].Items.Add($_)
 }
@@ -1493,6 +1512,7 @@ if ($SmokeTest) {
     if ($script:prefs.theme -ne "dark") { throw "Dark theme check failed" }
     Apply-Theme -ThemeName "light"
     if ($ui["MainTabs"].Items.Count -ne 4) { throw "Expected 4 tabs" }
+    if ($null -eq $window.Icon) { throw "Window icon failed to load from assets/app.ico" }
 
     $c1 = @(Get-ModelListEndpointCandidates -Protocol "openai-completions" -BaseUrl "https://relay.example.com/v1/")
     if ($c1[0] -ne "https://relay.example.com/v1/models") { throw "OpenAI URL builder failed" }

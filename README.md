@@ -1,4 +1,4 @@
-# Multi-Agent Collab (`v3.0.0`)
+# Multi-Agent Collab (`v3.0.1`)
 
 **English** | [简体中文](README.zh-CN.md)
 
@@ -25,8 +25,8 @@ When running multiple AI conversations or combining a high-reasoning Coordinator
 
 ### Option A — One-Click Control Center (Recommended)
 
-1. Download and extract `multi-agent-collab-v3.0.0.zip` (or clone this repo).
-2. **Double-click `setup.cmd`** in the folder root.
+1. Download and extract `multi-agent-collab-v3.0.1.zip` (or clone this repo).
+2. **Double-click `Setup.exe`** (native icon launcher, zero console flash; full source in `skills/multi-agent-collab/assets/SetupLauncher.cs`) or **`setup.cmd`** in the folder root.
 3. In the **Deploy & Setup** tab:
    - Click **Auto-Detect Hosts** to scan for **Antigravity**, **Claude Code**, **Codex CLI**, and **Cursor**.
    - Select your hosts and click **Install / Update Selected** (uses watcher-safe in-place sync and automatically cleans legacy/orphan files).
@@ -53,9 +53,9 @@ When running multiple AI conversations or combining a high-reasoning Coordinator
 .\setup.cmd init -TargetDir "C:\work\my-project" -Mode multi-session -Language en
 ```
 
-### Option C — Open Agent Skills Package (`agensi-multi-agent-collab-v3.0.0.zip`)
+### Option C — Open Agent Skills Package (`agensi-multi-agent-collab-v3.0.1.zip`)
 
-For Open Agent Skills registries (such as Agensi.io) or manual skill drops into `.claude/skills/`, `.codex/skills/`, or `.cursor/skills/`, use the dedicated POSIX-compliant `agensi-multi-agent-collab-v3.0.0.zip` bundle containing `multi-agent-collab/SKILL.md`, `LICENSE`, `scripts/`, and `templates/`.
+For Open Agent Skills registries (such as Agensi.io) or manual skill drops into `.claude/skills/`, `.codex/skills/`, or `.cursor/skills/`, use the dedicated POSIX-compliant, zero-binary `agensi-multi-agent-collab-v3.0.1.zip` bundle containing `multi-agent-collab/SKILL.md`, `LICENSE`, `assets/app.ico`, `scripts/`, and `templates/`.
 
 ---
 

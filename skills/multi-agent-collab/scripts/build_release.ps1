@@ -67,7 +67,7 @@ if ($Format -in @("all", "plugin")) {
     $stageRoot = Join-Path $stageParent $pkgName
     New-Item -ItemType Directory -Path $stageRoot -Force | Out-Null
     try {
-        foreach ($f in @("plugin.json", "README.md", "README.zh-CN.md", "CHANGELOG.md", "LICENSE", "setup.cmd")) {
+        foreach ($f in @("plugin.json", "README.md", "README.zh-CN.md", "CHANGELOG.md", "LICENSE", "Setup.exe", "setup.cmd")) {
             $src = Join-Path $sourceRoot $f
             if (Test-Path -LiteralPath $src) {
                 Copy-Item -LiteralPath $src -Destination (Join-Path $stageRoot $f) -Force
@@ -98,12 +98,18 @@ if ($Format -in @("all", "agensi")) {
         Copy-Item -LiteralPath (Join-Path $sourceRoot "LICENSE") -Destination (Join-Path $stageRoot "LICENSE") -Force
 
         Get-ChildItem -LiteralPath (Join-Path $skillSrc "scripts") -Recurse -File | ForEach-Object {
-            if ($_.Name -eq "build_release.ps1") { return }
+            if ($_.Name -in @("build_release.ps1", "build_launcher.ps1")) { return }
             $rel = $_.FullName.Substring((Join-Path $skillSrc "scripts").TrimEnd('\').Length + 1)
             $dest = Join-Path (Join-Path $stageRoot "scripts") $rel
             $dp = Split-Path -Parent $dest
             if (-not (Test-Path -LiteralPath $dp)) { New-Item -ItemType Directory -Path $dp -Force | Out-Null }
             Copy-Item -LiteralPath $_.FullName -Destination $dest -Force
+        }
+        $icoSrc = Join-Path $skillSrc "assets\app.ico"
+        if (Test-Path -LiteralPath $icoSrc) {
+            $assetsDest = Join-Path $stageRoot "assets"
+            New-Item -ItemType Directory -Path $assetsDest -Force | Out-Null
+            Copy-Item -LiteralPath $icoSrc -Destination (Join-Path $assetsDest "app.ico") -Force
         }
         Get-ChildItem -LiteralPath (Join-Path $skillSrc "templates") | ForEach-Object {
             Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $stageRoot "templates") -Recurse -Force

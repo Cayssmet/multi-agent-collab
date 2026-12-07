@@ -65,7 +65,7 @@ Pass-Test "1. AST syntax check ($($psFiles.Count) PowerShell files)"
 # 2. plugin.json + strict SKILL.md YAML frontmatter check
 $pJson = [System.IO.File]::ReadAllText((Join-Path $repoRoot "plugin.json"), $utf8NoBom) | ConvertFrom-Json
 Assert-True ($pJson.name -eq "multi-agent-collab") "plugin.json name mismatch"
-Assert-True ($pJson.version -eq "3.0.0") "plugin.json version expected 3.0.0, got $($pJson.version)"
+Assert-True ($pJson.version -eq "3.0.1") "plugin.json version expected 3.0.1, got $($pJson.version)"
 Assert-True ($pJson.suggestedPrompts.Count -eq 3) "plugin.json suggestedPrompts count != 3"
 
 $skillPath = Join-Path $repoRoot "skills\multi-agent-collab\SKILL.md"
@@ -273,7 +273,7 @@ try {
     $cliHelp = Invoke-PsCapture -ArgList @("-File", $cliScript, "help")
     Assert-True (($cliHelp.ExitCode -eq 0) -and (($cliHelp.Output -join "`n") -match "setup\.cmd install")) "cli.ps1 help failed"
     $cliVer = Invoke-PsCapture -ArgList @("-File", $cliScript, "version")
-    Assert-True (($cliVer.ExitCode -eq 0) -and (($cliVer.Output -join "`n") -match "v3\.0\.0")) "cli.ps1 version failed"
+    Assert-True (($cliVer.ExitCode -eq 0) -and (($cliVer.Output -join "`n") -match "v3\.0\.1")) "cli.ps1 version failed"
     $cliBad = Invoke-PsCapture -ArgList @("-File", $cliScript, "nonexistent-subcmd")
     Assert-True ($cliBad.ExitCode -eq 2) "cli.ps1 unknown subcommand expected exit 2, got $($cliBad.ExitCode)"
 
@@ -285,7 +285,7 @@ try {
     } finally {
         $ErrorActionPreference = $oldPref
     }
-    Assert-True (($cmdCode -eq 0) -and (($cmdOut -join "`n") -match "v3\.0\.0")) "setup.cmd version failed (exit $cmdCode): $($cmdOut -join "`n")"
+    Assert-True (($cmdCode -eq 0) -and (($cmdOut -join "`n") -match "v3\.0\.1")) "setup.cmd version failed (exit $cmdCode): $($cmdOut -join "`n")"
     Pass-Test "11. doctor.ps1 -AsJson, cli.ps1 router, and setup.cmd dispatch check"
 
     # 12. Fluent WPF Control Center + DPAPI + config_gui.ps1 backward-compat smoke test
@@ -317,19 +317,24 @@ try {
                 Assert-True ($en -notmatch '(^|/)(install|gui)\.cmd$') "Legacy launcher leaked in ZIP ($zp): $en"
             }
             if ($zp -eq $pluginZip) {
+                Assert-True ($names -contains "multi-agent-collab/Setup.exe") "Plugin ZIP missing Setup.exe"
                 Assert-True ($names -contains "multi-agent-collab/setup.cmd") "Plugin ZIP missing setup.cmd"
                 Assert-True ($names -contains "multi-agent-collab/plugin.json") "Plugin ZIP missing plugin.json"
                 Assert-True ($names -contains "multi-agent-collab/README.md") "Plugin ZIP missing README.md"
                 Assert-True ($names -contains "multi-agent-collab/README.zh-CN.md") "Plugin ZIP missing README.zh-CN.md"
+                Assert-True ($names -contains "multi-agent-collab/skills/multi-agent-collab/assets/app.ico") "Plugin ZIP missing assets/app.ico"
                 Assert-True ($names -contains "multi-agent-collab/skills/multi-agent-collab/scripts/control_center.ps1") "Plugin ZIP missing control_center.ps1"
             } else {
                 Assert-True ($names -contains "multi-agent-collab/SKILL.md") "Agensi ZIP missing SKILL.md"
                 Assert-True ($names -contains "multi-agent-collab/LICENSE") "Agensi ZIP missing LICENSE"
+                Assert-True ($names -contains "multi-agent-collab/assets/app.ico") "Agensi ZIP missing assets/app.ico"
                 Assert-True ($names -contains "multi-agent-collab/scripts/control_center.ps1") "Agensi ZIP missing scripts/control_center.ps1"
                 Assert-True ($names -contains "multi-agent-collab/templates/en/AGENTS.md") "Agensi ZIP missing templates/en/AGENTS.md"
                 Assert-True ($names -contains "multi-agent-collab/templates/zh-CN/AGENTS.md") "Agensi ZIP missing templates/zh-CN/AGENTS.md"
                 Assert-True (-not ($names -contains "multi-agent-collab/plugin.json")) "Agensi ZIP must not include plugin.json"
                 Assert-True (-not ($names -contains "multi-agent-collab/scripts/build_release.ps1")) "Agensi ZIP must not include build_release.ps1"
+                Assert-True (-not ($names -contains "multi-agent-collab/scripts/build_launcher.ps1")) "Agensi ZIP must not include build_launcher.ps1"
+                Assert-True (-not ($names | Where-Object { $_ -match '\.exe$' })) "Agensi ZIP must not include any .exe binary"
             }
         } finally {
             $z.Dispose()

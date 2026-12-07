@@ -1,4 +1,4 @@
-# Multi-Agent Collab（`v3.0.0`）
+# Multi-Agent Collab（`v3.0.1`）
 
 [English](README.md) | **简体中文**
 
@@ -25,8 +25,8 @@
 
 ### 方式一：双击 `setup.cmd` 打开控制中心（推荐）
 
-1. 下载并解压 `multi-agent-collab-v3.0.0.zip`（或克隆本仓库）。
-2. **双击根目录 `setup.cmd`** 启动 Fluent WPF 控制中心。
+1. 下载并解压 `multi-agent-collab-v3.0.1.zip`（或克隆本仓库）。
+2. **双击根目录 `Setup.exe`**（带自定义图标、无黑框闪现，完整开源源码见 `skills/multi-agent-collab/assets/SetupLauncher.cs`）或 **`setup.cmd`** 启动 Fluent WPF 控制中心。
 3. 在 **部署与初始化** 标签页中：
    - 点击 **自动扫描宿主**，自动识别本机已安装的 **Antigravity / Claude Code / Codex CLI / Cursor**；
    - 勾选需要安装的宿主，点击 **安装 / 更新所选**（支持宿主监听安全原地同步，自动清理旧版残留与孤儿文件）；
@@ -53,9 +53,9 @@
 .\setup.cmd init -TargetDir "C:\work\my-project" -Mode multi-session -Language zh
 ```
 
-### 方式三：Open Agent Skills 标准技能包（`agensi-multi-agent-collab-v3.0.0.zip`）
+### 方式三：Open Agent Skills 标准技能包（`agensi-multi-agent-collab-v3.0.1.zip`）
 
-如需上架 Agensi.io 等 Open Agent Skills 平台，或直接解压到 `.claude/skills/`、`.codex/skills/`、`.cursor/skills/`，可使用构建产物中的 `agensi-multi-agent-collab-v3.0.0.zip`（100% POSIX `/` 路径格式，仅含 `multi-agent-collab/SKILL.md`、`LICENSE`、`scripts/`、`templates/`）。
+如需上架 Agensi.io 等 Open Agent Skills 平台，或直接解压到 `.claude/skills/`、`.codex/skills/`、`.cursor/skills/`，可使用构建产物中的纯脚本无 `.exe` 版 `agensi-multi-agent-collab-v3.0.1.zip`（100% POSIX `/` 路径格式，仅含 `multi-agent-collab/SKILL.md`、`LICENSE`、`assets/app.ico`、`scripts/`、`templates/`）。
 
 ---
 

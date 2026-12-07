@@ -1,7 +1,7 @@
 {
   "name": "multi-agent-collab",
   "displayName": "Multi-Agent Collab",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "description": "Multi-session and multi-agent Coordinator + Executor framework for Antigravity, DeepSeek Harness (DSH), Claude Code, Codex, Cursor, and Gemini CLI with a unified setup.cmd entrypoint, Fluent WPF Control Center (EN/zh-CN, Light/Dark), mutex directory locks, Git scope auditing, DPAPI relay APIs, and token output budgets.",
   "suggestedPrompts": [
     "Initialize _collab multi-agent collaboration in this workspace",

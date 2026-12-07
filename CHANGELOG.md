@@ -2,6 +2,12 @@
 
 本项目遵循[语义化版本（SemVer）](https://semver.org/lang/zh-CN/)，唯一版本号来源为 [`plugin.json`](plugin.json)。
 
+## [3.0.1] - 2026-12-08
+
+### 图标与可视化启动器优化
+- **自定义多分辨率 Fluent 图标（`assets/app.ico`）**：生成 16/32/48/64/128/256 px 多分辨率蓝紫渐变多节点协同图标，同时接入 WPF 控制中心窗口标题栏、Windows 任务栏与顶部 Header Logo。
+- **带图标的极简开源启动器（`Setup.exe` + `assets/SetupLauncher.cs`）**：使用 Windows 原生 .NET 编译器构建 30 KB 极简 `Setup.exe`（双击无黑框闪现直接打开控制中心），同时保留根目录 `setup.cmd` 供命令行调用；`build_release.ps1` 与 `install_plugin.ps1` 严格确保 Agensi.io 标准技能包零 `.exe`、零构建脚本，保持 8-point 安全扫描纯净。
+
 ## [3.0.0] - 2026-12-07
 
 ### 统一部署入口、现代化 WPF 控制中心与国际化（EN / 中文）

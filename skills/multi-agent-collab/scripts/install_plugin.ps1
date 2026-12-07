@@ -220,7 +220,7 @@ foreach ($t in $effectiveTargets) {
         if (-not (Test-Path -LiteralPath $destDir)) {
             New-Item -ItemType Directory -Path $destDir -Force | Out-Null
         }
-        foreach ($rf in @("plugin.json", "README.md", "README.zh-CN.md", "CHANGELOG.md", "LICENSE", "setup.cmd")) {
+        foreach ($rf in @("plugin.json", "README.md", "README.zh-CN.md", "CHANGELOG.md", "LICENSE", "Setup.exe", "setup.cmd")) {
             $sf = Join-Path $sourceRoot $rf
             if (Test-Path -LiteralPath $sf) {
                 Copy-Item -LiteralPath $sf -Destination (Join-Path $destDir $rf) -Force
@@ -246,7 +246,7 @@ foreach ($t in $effectiveTargets) {
         Write-Output "[INSTALLED] $t ($verInfo) -> $destDir (orphans cleaned: $orphans)"
     } else {
         # Standard Open Agent Skills directory layout (SKILL.md + LICENSE + scripts/ + templates/)
-        $orphans = Sync-DirectoryInPlace -SrcDir $skillSrcDir -DestDir $destDir -ExcludeNames @("build_release.ps1")
+        $orphans = Sync-DirectoryInPlace -SrcDir $skillSrcDir -DestDir $destDir -ExcludeNames @("build_release.ps1", "build_launcher.ps1", "SetupLauncher.cs")
         $licSrc = Join-Path $sourceRoot "LICENSE"
         if (Test-Path -LiteralPath $licSrc) {
             Copy-Item -LiteralPath $licSrc -Destination (Join-Path $destDir "LICENSE") -Force
