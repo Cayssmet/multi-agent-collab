@@ -65,7 +65,7 @@ Pass-Test "1. AST syntax check ($($psFiles.Count) PowerShell files)"
 # 2. plugin.json + strict SKILL.md YAML frontmatter check
 $pJson = [System.IO.File]::ReadAllText((Join-Path $repoRoot "plugin.json"), $utf8NoBom) | ConvertFrom-Json
 Assert-True ($pJson.name -eq "multi-agent-collab") "plugin.json name mismatch"
-Assert-True ($pJson.version -eq "3.1.0") "plugin.json version expected 3.1.0, got $($pJson.version)"
+Assert-True ($pJson.version -eq "3.1.1") "plugin.json version expected 3.1.1, got $($pJson.version)"
 Assert-True ($pJson.suggestedPrompts.Count -eq 3) "plugin.json suggestedPrompts count != 3"
 
 $skillPath = Join-Path $repoRoot "skills\multi-agent-collab\SKILL.md"
@@ -279,7 +279,7 @@ try {
     $cliHelp = Invoke-PsCapture -ArgList @("-File", $cliScript, "help")
     Assert-True (($cliHelp.ExitCode -eq 0) -and (($cliHelp.Output -join "`n") -match "setup\.cmd install")) "cli.ps1 help failed"
     $cliVer = Invoke-PsCapture -ArgList @("-File", $cliScript, "version")
-    Assert-True (($cliVer.ExitCode -eq 0) -and (($cliVer.Output -join "`n") -match "v3\.1\.0")) "cli.ps1 version failed"
+    Assert-True (($cliVer.ExitCode -eq 0) -and (($cliVer.Output -join "`n") -match "v3\.1\.1")) "cli.ps1 version failed"
     $cliBad = Invoke-PsCapture -ArgList @("-File", $cliScript, "nonexistent-subcmd")
     Assert-True ($cliBad.ExitCode -eq 2) "cli.ps1 unknown subcommand expected exit 2, got $($cliBad.ExitCode)"
 
@@ -291,7 +291,7 @@ try {
     } finally {
         $ErrorActionPreference = $oldPref
     }
-    Assert-True (($cmdCode -eq 0) -and (($cmdOut -join "`n") -match "v3\.1\.0")) "setup.cmd version failed (exit $cmdCode): $($cmdOut -join "`n")"
+    Assert-True (($cmdCode -eq 0) -and (($cmdOut -join "`n") -match "v3\.1\.1")) "setup.cmd version failed (exit $cmdCode): $($cmdOut -join "`n")"
     Pass-Test "11. doctor.ps1 -AsJson, cli.ps1 router, and setup.cmd dispatch check"
 
     # 12. Fluent WPF Control Center + DPAPI + config_gui.ps1 backward-compat smoke test

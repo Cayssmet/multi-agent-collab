@@ -517,16 +517,16 @@ try {
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Multi-Agent Collab Control Center"
-        Width="780" Height="560" MinWidth="700" MinHeight="500"
+        Width="840" Height="620" MinWidth="740" MinHeight="540"
         WindowStyle="None" ResizeMode="CanResize"
         WindowStartupLocation="CenterScreen"
         UseLayoutRounding="True" SnapsToDevicePixels="True"
-        TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="ClearType"
+        TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType"
         Background="{DynamicResource WindowBg}"
         Foreground="{DynamicResource PrimaryText}"
-        FontFamily="Segoe UI Variable, Segoe UI, Microsoft YaHei UI" FontSize="12.5">
+        FontFamily="Segoe UI Variable, Segoe UI, Microsoft YaHei UI" FontSize="14">
   <WindowChrome.WindowChrome>
-    <WindowChrome CaptionHeight="48" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="10" UseAeroCaptionButtons="False"/>
+    <WindowChrome CaptionHeight="56" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="10" UseAeroCaptionButtons="False"/>
   </WindowChrome.WindowChrome>
   <Window.Resources>
     <SolidColorBrush x:Key="WindowBg" Color="#F3F6FA"/>
@@ -562,9 +562,9 @@ try {
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="Foreground" Value="{DynamicResource SecondaryText}"/>
       <Setter Property="BorderThickness" Value="0"/>
-      <Setter Property="Width" Value="30"/>
-      <Setter Property="Height" Value="26"/>
-      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Width" Value="32"/>
+      <Setter Property="Height" Value="28"/>
+      <Setter Property="FontSize" Value="13"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
       <Setter Property="Template">
@@ -717,8 +717,11 @@ try {
     </Style>
   </Window.Resources>
 
-  <Border BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" Background="{DynamicResource WindowBg}">
-  <Grid>
+  <Border x:Name="RootOuterBorder" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" Background="{DynamicResource WindowBg}">
+  <Grid x:Name="RootContentGrid">
+    <Grid.LayoutTransform>
+      <ScaleTransform x:Name="RootScale" ScaleX="1" ScaleY="1"/>
+    </Grid.LayoutTransform>
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="*"/>
@@ -726,31 +729,32 @@ try {
     </Grid.RowDefinitions>
 
     <!-- Borderless Draggable Header -->
-    <Border Grid.Row="0" Background="{DynamicResource HeaderBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,0,0,1" Padding="14,9">
+    <Border Grid.Row="0" Background="{DynamicResource HeaderBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,0,0,1" Padding="15,10">
       <DockPanel LastChildFill="False">
         <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-          <Image x:Name="ImgHeaderIcon" Width="26" Height="26" Margin="0,0,10,0" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
+          <Image x:Name="ImgHeaderIcon" Width="30" Height="30" Margin="0,0,11,0" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
           <StackPanel Orientation="Vertical" VerticalAlignment="Center">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-              <TextBlock Text="Multi-Agent Collab" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource PrimaryText}" VerticalAlignment="Center"/>
-              <Border Background="{DynamicResource BadgeBg}" CornerRadius="8" Padding="7,1" Margin="8,0,0,0" VerticalAlignment="Center">
-                <TextBlock x:Name="TxtVersionBadge" Text="v3.1.0" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource BadgeText}"/>
+              <TextBlock Text="Multi-Agent Collab" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource PrimaryText}" VerticalAlignment="Center"/>
+              <Border Background="{DynamicResource BadgeBg}" CornerRadius="9" Padding="8,1.5" Margin="9,0,0,0" VerticalAlignment="Center">
+                <TextBlock x:Name="TxtVersionBadge" Text="v3.1.1" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource BadgeText}"/>
               </Border>
             </StackPanel>
-            <TextBlock x:Name="TxtAppSubtitle" Text="Unified Multi-Host Setup, Relay APIs &amp; Live Collab Monitor" FontSize="11" Foreground="{DynamicResource SecondaryText}" Margin="0,1,0,0"/>
+            <TextBlock x:Name="TxtAppSubtitle" Text="Unified Multi-Host Setup, Relay APIs &amp; Live Collab Monitor" FontSize="12.5" Foreground="{DynamicResource SecondaryText}" Margin="0,1,0,0"/>
           </StackPanel>
         </StackPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-          <Button x:Name="BtnToggleLang" Style="{StaticResource SubtleBtn}" WindowChrome.IsHitTestVisibleInChrome="True" Content="中文" Padding="10,4" FontSize="11.5" Margin="0,0,6,0" MinWidth="50"/>
-          <Button x:Name="BtnToggleTheme" Style="{StaticResource SubtleBtn}" WindowChrome.IsHitTestVisibleInChrome="True" Content="Dark" Padding="10,4" FontSize="11.5" Margin="0,0,8,0" MinWidth="52"/>
+          <Button x:Name="BtnToggleLang" Style="{StaticResource SubtleBtn}" WindowChrome.IsHitTestVisibleInChrome="True" Content="中文" Padding="11,5" FontSize="12.5" Margin="0,0,6,0" MinWidth="54"/>
+          <Button x:Name="BtnToggleTheme" Style="{StaticResource SubtleBtn}" WindowChrome.IsHitTestVisibleInChrome="True" Content="Dark" Padding="11,5" FontSize="12.5" Margin="0,0,8,0" MinWidth="56"/>
           <Button x:Name="BtnWinMin" Style="{StaticResource CaptionBtn}" Content="&#x2014;" ToolTip="Minimize" Margin="0,0,2,0"/>
+          <Button x:Name="BtnWinMax" Style="{StaticResource CaptionBtn}" Content="&#x25A1;" ToolTip="Maximize / Restore" Margin="0,0,2,0"/>
           <Button x:Name="BtnWinClose" Style="{StaticResource CloseCaptionBtn}" Content="&#x2715;" ToolTip="Close"/>
         </StackPanel>
       </DockPanel>
     </Border>
 
     <!-- Main Tabs -->
-    <TabControl x:Name="MainTabs" Grid.Row="1" Background="Transparent" BorderThickness="0" Margin="12,6,12,6">
+    <TabControl x:Name="MainTabs" Grid.Row="1" Background="Transparent" BorderThickness="0" Margin="14,8,14,8">
 
       <!-- TAB 1: Deploy & Setup -->
       <TabItem x:Name="TabDeploy" Header="Deploy &amp; Setup">
@@ -759,24 +763,24 @@ try {
             <!-- Card 1: Global Multi-Host Install -->
             <Border Style="{StaticResource CardStyle}">
               <StackPanel>
-                <TextBlock x:Name="TxtCardHostsTitle" Text="Global Host Installation" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,4"/>
-                <TextBlock x:Name="TxtCardHostsDesc" Text="Install once to use across all workspaces." FontSize="12" Foreground="{DynamicResource SecondaryText}" Margin="0,0,0,12"/>
-                <UniformGrid Columns="2" Margin="0,0,0,12">
+                <TextBlock x:Name="TxtCardHostsTitle" Text="Global Host Installation" FontSize="15.5" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                <TextBlock x:Name="TxtCardHostsDesc" Text="Install once to use across all workspaces." FontSize="13" Foreground="{DynamicResource SecondaryText}" Margin="0,0,0,10"/>
+                <UniformGrid Columns="2" Margin="0,0,0,10">
                   <StackPanel Orientation="Horizontal" Margin="0,4">
                     <CheckBox x:Name="ChkHostAntigravity" Content="Antigravity (Global Plugin)" Margin="0,0,8,0"/>
-                    <TextBlock x:Name="LblHostAntigravity" Foreground="{DynamicResource SecondaryText}" FontSize="11" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="LblHostAntigravity" Foreground="{DynamicResource SecondaryText}" FontSize="12" VerticalAlignment="Center"/>
                   </StackPanel>
                   <StackPanel Orientation="Horizontal" Margin="0,4">
                     <CheckBox x:Name="ChkHostClaude" Content="Claude Code (Global Skill)" Margin="0,0,8,0"/>
-                    <TextBlock x:Name="LblHostClaude" Foreground="{DynamicResource SecondaryText}" FontSize="11" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="LblHostClaude" Foreground="{DynamicResource SecondaryText}" FontSize="12" VerticalAlignment="Center"/>
                   </StackPanel>
                   <StackPanel Orientation="Horizontal" Margin="0,4">
                     <CheckBox x:Name="ChkHostCodex" Content="Codex CLI (Global Skill)" Margin="0,0,8,0"/>
-                    <TextBlock x:Name="LblHostCodex" Foreground="{DynamicResource SecondaryText}" FontSize="11" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="LblHostCodex" Foreground="{DynamicResource SecondaryText}" FontSize="12" VerticalAlignment="Center"/>
                   </StackPanel>
                   <StackPanel Orientation="Horizontal" Margin="0,4">
                     <CheckBox x:Name="ChkHostCursor" Content="Cursor (Global Skill)" Margin="0,0,8,0"/>
-                    <TextBlock x:Name="LblHostCursor" Foreground="{DynamicResource SecondaryText}" FontSize="11" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="LblHostCursor" Foreground="{DynamicResource SecondaryText}" FontSize="12" VerticalAlignment="Center"/>
                   </StackPanel>
                 </UniformGrid>
                 <StackPanel Orientation="Horizontal">
@@ -832,7 +836,7 @@ try {
                 </WrapPanel>
 
                 <Button x:Name="BtnInitWs" Style="{StaticResource PrimaryBtn}" Content="Initialize Workspace" HorizontalAlignment="Left" Margin="0,0,0,8"/>
-                <TextBox x:Name="TxtDeployLog" Height="82" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="{DynamicResource LogBg}" FontFamily="Consolas" FontSize="11" VerticalContentAlignment="Top"/>
+                <TextBox x:Name="TxtDeployLog" Height="88" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="{DynamicResource LogBg}" FontFamily="Consolas" FontSize="12.5" VerticalContentAlignment="Top"/>
               </StackPanel>
             </Border>
           </StackPanel>
@@ -945,8 +949,8 @@ try {
           <DockPanel>
             <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
               <DockPanel LastChildFill="False" Margin="0,0,0,6">
-                <TextBlock x:Name="TxtCardLocksTitle" DockPanel.Dock="Left" Text="Live Collab Monitor" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                <CheckBox x:Name="ChkAutoRefreshLocks" DockPanel.Dock="Right" Content="Auto-refresh (3s)" IsChecked="True" VerticalAlignment="Center" FontSize="11.5"/>
+                <TextBlock x:Name="TxtCardLocksTitle" DockPanel.Dock="Left" Text="Live Collab Monitor" FontSize="15.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <CheckBox x:Name="ChkAutoRefreshLocks" DockPanel.Dock="Right" Content="Auto-refresh (3s)" IsChecked="True" VerticalAlignment="Center" FontSize="13"/>
               </DockPanel>
               <Grid Margin="0,0,0,6">
                 <Grid.ColumnDefinitions>
@@ -958,10 +962,10 @@ try {
                 <Button x:Name="BtnBrowseLocksWs" Grid.Column="1" Style="{StaticResource SubtleBtn}" Content="Browse..." Margin="0,0,6,0"/>
                 <Button x:Name="BtnRefreshLocks" Grid.Column="2" Style="{StaticResource PrimaryBtn}" Content="Refresh"/>
               </Grid>
-              <Border Background="{DynamicResource LogBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="6" Padding="8,5" Margin="0,0,0,4">
-                <TextBlock x:Name="TxtStatusFreshness" Text="STATUS.md: select a workspace to inspect live freshness." FontSize="11.5" Foreground="{DynamicResource PrimaryText}" TextTrimming="CharacterEllipsis"/>
+              <Border Background="{DynamicResource LogBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="6" Padding="9,6" Margin="0,0,0,4">
+                <TextBlock x:Name="TxtStatusFreshness" Text="STATUS.md: select a workspace to inspect live freshness." FontSize="12.5" Foreground="{DynamicResource PrimaryText}" TextTrimming="CharacterEllipsis"/>
               </Border>
-              <TextBlock x:Name="TxtLocksHint" Text="Read-only live monitor." FontSize="11" Foreground="{DynamicResource SecondaryText}"/>
+              <TextBlock x:Name="TxtLocksHint" Text="Read-only live monitor." FontSize="12.5" Foreground="{DynamicResource SecondaryText}"/>
             </StackPanel>
 
             <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
@@ -969,7 +973,7 @@ try {
                 <Button x:Name="BtnForceRelease" Style="{StaticResource DangerBtn}" Content="Force Release Lock" Margin="0,0,8,0"/>
                 <Button x:Name="BtnRunTests" Style="{StaticResource SubtleBtn}" Content="Run Test Suite"/>
               </StackPanel>
-              <TextBox x:Name="TxtLocksLog" Height="96" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="{DynamicResource LogBg}" FontFamily="Consolas" FontSize="11" VerticalContentAlignment="Top"/>
+              <TextBox x:Name="TxtLocksLog" Height="104" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="{DynamicResource LogBg}" FontFamily="Consolas" FontSize="12.5" VerticalContentAlignment="Top"/>
             </StackPanel>
 
             <DataGrid x:Name="GridLocks" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single"
@@ -1018,10 +1022,10 @@ try {
     </TabControl>
 
     <!-- Footer Status Bar -->
-    <Border Grid.Row="2" Background="{DynamicResource HeaderBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,1,0,0" Padding="14,5">
+    <Border Grid.Row="2" Background="{DynamicResource HeaderBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,1,0,0" Padding="15,6">
       <DockPanel LastChildFill="True">
-        <TextBlock x:Name="TxtFooterConfig" DockPanel.Dock="Right" FontSize="10.5" Foreground="{DynamicResource SecondaryText}" VerticalAlignment="Center"/>
-        <TextBlock x:Name="TxtFooterStatus" FontSize="11.5" Foreground="{DynamicResource SecondaryText}" VerticalAlignment="Center" Text="Ready"/>
+        <TextBlock x:Name="TxtFooterConfig" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource SecondaryText}" VerticalAlignment="Center"/>
+        <TextBlock x:Name="TxtFooterStatus" FontSize="12.5" Foreground="{DynamicResource SecondaryText}" VerticalAlignment="Center" Text="Ready"/>
       </DockPanel>
     </Border>
   </Grid>
@@ -1033,7 +1037,7 @@ $window = [Windows.Markup.XamlReader]::Parse($xaml)
 
 # Bind controls
 $ctrlNames = @(
-    "ImgHeaderIcon", "TxtVersionBadge", "TxtAppSubtitle", "BtnToggleLang", "BtnToggleTheme", "BtnWinMin", "BtnWinClose", "MainTabs",
+    "RootOuterBorder", "RootScale", "ImgHeaderIcon", "TxtVersionBadge", "TxtAppSubtitle", "BtnToggleLang", "BtnToggleTheme", "BtnWinMin", "BtnWinMax", "BtnWinClose", "MainTabs",
     "TabDeploy", "TabEndpoints", "TabLocks", "TabDoctor",
     "TxtCardHostsTitle", "TxtCardHostsDesc", "ChkHostAntigravity", "LblHostAntigravity",
     "ChkHostClaude", "LblHostClaude", "ChkHostCodex", "LblHostCodex", "ChkHostCursor", "LblHostCursor",
@@ -1368,7 +1372,56 @@ $window.Add_SourceInitialized({
     } catch {}
 })
 
+$script:userZoom = 1.0
+function Update-ResponsiveScale {
+    if ($window.ActualWidth -le 0 -or $window.ActualHeight -le 0) { return }
+    $sx = $window.ActualWidth / 840.0
+    $sy = $window.ActualHeight / 620.0
+    $auto = [Math]::Min($sx, $sy)
+    if ($auto -lt 0.90) { $auto = 0.90 }
+    if ($auto -gt 1.65) { $auto = 1.65 }
+    $final = [Math]::Round($auto * $script:userZoom, 3)
+    if ($final -lt 0.85) { $final = 0.85 }
+    if ($final -gt 1.90) { $final = 1.90 }
+    $ui["RootScale"].ScaleX = $final
+    $ui["RootScale"].ScaleY = $final
+    $chrome = [System.Windows.Shell.WindowChrome]::GetWindowChrome($window)
+    if ($null -ne $chrome) {
+        $chrome.CaptionHeight = [Math]::Round(56.0 * $final)
+    }
+}
+
+$window.Add_SizeChanged({ Update-ResponsiveScale })
+
+$window.Add_StateChanged({
+    if ($window.WindowState -eq [System.Windows.WindowState]::Maximized) {
+        $ui["RootOuterBorder"].Padding = New-Object System.Windows.Thickness(7)
+        $ui["BtnWinMax"].Content = [char]0x2750
+    } else {
+        $ui["RootOuterBorder"].Padding = New-Object System.Windows.Thickness(0)
+        $ui["BtnWinMax"].Content = [char]0x25A1
+    }
+    Update-ResponsiveScale
+})
+
+$window.Add_PreviewMouseWheel({
+    param($s, $e)
+    if (([System.Windows.Input.Keyboard]::Modifiers -band [System.Windows.Input.ModifierKeys]::Control) -ne 0) {
+        if ($e.Delta -gt 0) { $script:userZoom = [Math]::Min(1.35, $script:userZoom + 0.05) }
+        else { $script:userZoom = [Math]::Max(0.85, $script:userZoom - 0.05) }
+        Update-ResponsiveScale
+        $e.Handled = $true
+    }
+})
+
 $ui["BtnWinMin"].Add_Click({ $window.WindowState = [System.Windows.WindowState]::Minimized })
+$ui["BtnWinMax"].Add_Click({
+    if ($window.WindowState -eq [System.Windows.WindowState]::Maximized) {
+        $window.WindowState = [System.Windows.WindowState]::Normal
+    } else {
+        $window.WindowState = [System.Windows.WindowState]::Maximized
+    }
+})
 $ui["BtnWinClose"].Add_Click({ $window.Close() })
 
 $ui["BtnToggleLang"].Add_Click({
@@ -1706,6 +1759,8 @@ if ($SmokeTest) {
     if ($null -eq $window.Icon) { throw "Window icon failed to load from assets/app.ico" }
     if ($window.WindowStyle -ne [System.Windows.WindowStyle]::None) { throw "Expected borderless WindowStyle=None" }
     if ($ui["CmbDispatchPolicy"].Items.Count -ne 2) { throw "Expected 2 dispatch policies" }
+    if ($null -eq $ui["RootScale"]) { throw "Missing RootScale responsive vector transform" }
+    Update-ResponsiveScale
 
     $c1 = @(Get-ModelListEndpointCandidates -Protocol "openai-completions" -BaseUrl "https://relay.example.com/v1/")
     if ($c1[0] -ne "https://relay.example.com/v1/models") { throw "OpenAI URL builder failed" }

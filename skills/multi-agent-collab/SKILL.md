@@ -5,7 +5,7 @@ license: MIT
 compatibility: "Windows 10/11 with PowerShell 5.1+, .NET WPF & DPAPI, and optional Git for post-run scope auditing. Works with Antigravity, DeepSeek Harness (DSH), Claude Code, Codex CLI, Cursor, and Gemini CLI."
 metadata:
   author: Cayssmet
-  version: "3.1.0"
+  version: "3.1.1"
   repository: "https://github.com/Cayssmet/multi-agent-collab"
 ---
 
