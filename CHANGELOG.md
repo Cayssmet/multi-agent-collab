@@ -2,6 +2,25 @@
 
 本项目遵循[语义化版本（SemVer）](https://semver.org/lang/zh-CN/)，唯一版本号来源为 [`plugin.json`](plugin.json)。
 
+## [3.0.0] - 2026-12-07
+
+### 统一部署入口、现代化 WPF 控制中心与国际化（EN / 中文）
+- **唯一根入口（`setup.cmd` + `cli.ps1`）**：
+  - 将根目录旧的 `install.cmd`、`gui.cmd` 统一收拢为单一 `setup.cmd`：双击直接启动原生 WPF 控制中心，带参数则通过 `cli.ps1` 路由至 `gui`、`endpoints`、`install`、`init`、`doctor`、`locks`、`dispatch`、`test`、`release`、`help`。
+  - 保留 `config_gui.ps1` 与 `run_dsh.ps1` 作为向后兼容包装脚本。
+- **现代化 Fluent WPF 控制中心（`control_center.ps1`）**：
+  - 使用 Windows 原生 WPF + XAML（零外部依赖）重构旧版简陋 WinForms 界面，支持右上角实时热切换 **`EN / 中文`** 与 **`Light / Dark`** 浅色/深色主题，偏好持久化到 `%USERPROFILE%\.dsh\multi-agent-ui.json`（首次运行自动跟随系统 UI 语言）。
+  - 集成 4 大工作台标签页：**部署与初始化（Deploy & Setup）**、**中转通道与模型（Endpoints & Models）**、**工作区锁状态（Workspace Locks）**、**环境诊断（Doctor）**。
+- **多宿主全局安装器（`install_plugin.ps1`）**：
+  - 扩展支持自动探测、安装、更新与卸载 **Antigravity**、**Claude Code**、**Codex CLI**、**Cursor** 四大宿主（支持 `-AllDetected`、`-Targets`、`-DetectOnly -AsJson`、`-Uninstall`、`-CustomRootDir`），升级时自动清理旧版 `install.cmd`/`gui.cmd` 与孤儿文件。
+- **环境健康诊断（`doctor.ps1`）**：
+  - 新增 `doctor.ps1`（支持 `-AsJson`），一键检查 PowerShell、WPF/DPAPI、Git、DSH CLI（含 Windows 注册表探测与 headless 鉴权/中转状态）及 Claude/Codex/Gemini CLI。
+- **双语模板与文档体系**：
+  - `templates/` 拆分为 `templates/en/` 与 `templates/zh-CN/` 双语模板及共享 `templates/REGISTRY.json`；`init_collab.ps1` 新增 `-Language auto|en|zh`。
+  - 主文档升级为英文 `README.md` + 中文 `README.zh-CN.md` 双语互链；`SKILL.md` 升级为符合 Open Agent Skills 标准且包含透明脚本能力声明的 `v3.0.0` 版本。
+- **双格式 POSIX ZIP 打包器（`build_release.ps1`）**：
+  - 新增 `-Format all|plugin|agensi`，一次生成 100% POSIX `/` 路径规范的 GitHub Release 完整包 `dist/multi-agent-collab-v3.0.0.zip` 与 Agensi.io 标准技能包 `dist/agensi-multi-agent-collab-v3.0.0.zip`。
+
 ## [2.2.0] - 2026-12-05
 
 ### 并发安全与工程加固（响应实战评审全面修复）

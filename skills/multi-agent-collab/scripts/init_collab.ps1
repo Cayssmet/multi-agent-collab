@@ -11,6 +11,10 @@ param(
     [string]$Mode = "full",
 
     [Parameter(Mandatory = $false)]
+    [ValidateSet("auto", "en", "zh")]
+    [string]$Language = "auto",
+
+    [Parameter(Mandatory = $false)]
     [switch]$IncludeGeminiRule,
 
     [Parameter(Mandatory = $false)]
@@ -30,6 +34,28 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 [Console]::OutputEncoding = $utf8NoBom
 $OutputEncoding = $utf8NoBom
 
+function Resolve-EffectiveLanguage {
+    param([string]$Requested)
+    if ($Requested -eq "en" -or $Requested -eq "zh") { return $Requested }
+
+    # Check saved UI preference first
+    try {
+        $uiCfg = Join-Path $env:USERPROFILE ".dsh\multi-agent-ui.json"
+        if (Test-Path -LiteralPath $uiCfg) {
+            $parsed = [System.IO.File]::ReadAllText($uiCfg, $utf8NoBom) | ConvertFrom-Json
+            if ($parsed.PSObject.Properties["language"] -and ($parsed.language -in @("en", "zh"))) {
+                return [string]$parsed.language
+            }
+        }
+    } catch {}
+
+    # Fallback to Windows UI culture (zh* -> zh, all others -> en)
+    if ([System.Globalization.CultureInfo]::CurrentUICulture.Name -like "zh*") {
+        return "zh"
+    }
+    return "en"
+}
+
 if (-not (Test-Path -LiteralPath $TargetDir)) {
     New-Item -ItemType Directory -Path $TargetDir -Force | Out-Null
 }
@@ -37,15 +63,17 @@ $resolvedTarget = (Resolve-Path -LiteralPath $TargetDir).Path
 
 if ([string]::IsNullOrWhiteSpace($ProjectName)) {
     $ProjectName = Split-Path -Leaf $resolvedTarget
-    if ([string]::IsNullOrWhiteSpace($ProjectName)) {
-        $ProjectName = $resolvedTarget
-    }
+    if ([string]::IsNullOrWhiteSpace($ProjectName)) { $ProjectName = $resolvedTarget }
 }
 
+$effectiveLang = Resolve-EffectiveLanguage -Requested $Language
+$langFolder = if ($effectiveLang -eq "zh") { "zh-CN" } else { "en" }
+
 $skillDir = Split-Path -Parent $PSScriptRoot
-$templatesDir = Join-Path $skillDir "templates"
-if (-not (Test-Path -LiteralPath $templatesDir)) {
-    Write-Error "Templates directory not found: $templatesDir"
+$templatesRoot = Join-Path $skillDir "templates"
+$langTemplatesDir = Join-Path $templatesRoot $langFolder
+if (-not (Test-Path -LiteralPath $langTemplatesDir)) {
+    [Console]::Error.WriteLine("Templates directory not found: $langTemplatesDir")
     exit 2
 }
 
@@ -70,26 +98,26 @@ foreach ($dir in $dirsToCreate) {
     }
 }
 
+$registryTemplate = Join-Path $templatesRoot "REGISTRY.json"
 if ($Mode -eq "multi-session") {
     $fileMap = @(
-        @{ Template = "AGENTS_multi_session.md"; Dest = (Join-Path $resolvedTarget "AGENTS.md") },
-        @{ Template = "STATUS.md";               Dest = (Join-Path $collabDir "STATUS.md") },
-        @{ Template = "HANDOFF_LOG.md";          Dest = (Join-Path $collabDir "HANDOFF_LOG.md") },
-        @{ Template = "REGISTRY.json";           Dest = (Join-Path $collabDir "REGISTRY.json") }
+        @{ Src = (Join-Path $langTemplatesDir "AGENTS_multi_session.md"); Dest = (Join-Path $resolvedTarget "AGENTS.md") },
+        @{ Src = (Join-Path $langTemplatesDir "STATUS.md");               Dest = (Join-Path $collabDir "STATUS.md") },
+        @{ Src = (Join-Path $langTemplatesDir "HANDOFF_LOG.md");          Dest = (Join-Path $collabDir "HANDOFF_LOG.md") },
+        @{ Src = $registryTemplate;                                       Dest = (Join-Path $collabDir "REGISTRY.json") }
     )
 } else {
     $fileMap = @(
-        @{ Template = "AGENTS.md";               Dest = (Join-Path $resolvedTarget "AGENTS.md") },
-        @{ Template = "STATUS.md";               Dest = (Join-Path $collabDir "STATUS.md") },
-        @{ Template = "HANDOFF_LOG.md";          Dest = (Join-Path $collabDir "HANDOFF_LOG.md") },
-        @{ Template = "REGISTRY.json";           Dest = (Join-Path $collabDir "REGISTRY.json") },
-        @{ Template = "TEMPLATE.md";             Dest = (Join-Path $tasksDir "TEMPLATE.md") },
-        @{ Template = "T-000_context_export.md"; Dest = (Join-Path $tasksDir "T-000_context_export.md") },
-        @{ Template = "reports_README.md";       Dest = (Join-Path $reportsDir "README.md") }
+        @{ Src = (Join-Path $langTemplatesDir "AGENTS.md");               Dest = (Join-Path $resolvedTarget "AGENTS.md") },
+        @{ Src = (Join-Path $langTemplatesDir "STATUS.md");               Dest = (Join-Path $collabDir "STATUS.md") },
+        @{ Src = (Join-Path $langTemplatesDir "HANDOFF_LOG.md");          Dest = (Join-Path $collabDir "HANDOFF_LOG.md") },
+        @{ Src = $registryTemplate;                                       Dest = (Join-Path $collabDir "REGISTRY.json") },
+        @{ Src = (Join-Path $langTemplatesDir "TEMPLATE.md");             Dest = (Join-Path $tasksDir "TEMPLATE.md") },
+        @{ Src = (Join-Path $langTemplatesDir "T-000_context_export.md"); Dest = (Join-Path $tasksDir "T-000_context_export.md") },
+        @{ Src = (Join-Path $langTemplatesDir "reports_README.md");       Dest = (Join-Path $reportsDir "README.md") }
     )
-
     if ($IncludeGeminiRule) {
-        $fileMap += @{ Template = "GEMINI.md"; Dest = (Join-Path $resolvedTarget "GEMINI.md") }
+        $fileMap += @{ Src = (Join-Path $langTemplatesDir "GEMINI.md"); Dest = (Join-Path $resolvedTarget "GEMINI.md") }
     }
 }
 
@@ -97,11 +125,11 @@ $created = New-Object System.Collections.Generic.List[string]
 $skipped = New-Object System.Collections.Generic.List[string]
 
 foreach ($entry in $fileMap) {
-    $srcPath = Join-Path $templatesDir $entry.Template
+    $srcPath = $entry.Src
     $destPath = $entry.Dest
 
     if (-not (Test-Path -LiteralPath $srcPath)) {
-        Write-Error "Missing template: $srcPath"
+        [Console]::Error.WriteLine("Missing template: $srcPath")
         exit 2
     }
 
@@ -213,13 +241,6 @@ Write-Output "=== Multi-Agent Collab Bootstrap Summary ==="
 Write-Output "Workspace : $resolvedTarget"
 Write-Output "Project   : $ProjectName"
 Write-Output "Mode      : $Mode"
+Write-Output "Language  : $langFolder"
 Write-Output "Created   : $($created.Count)"
 Write-Output "Skipped   : $($skipped.Count)"
-Write-Output ""
-if ($Mode -eq "multi-session") {
-    Write-Output "Ready for multi-session collaboration (e.g. multiple DSH conversations in this workspace)."
-    Write-Output "Sessions automatically read AGENTS.md and use _collab\lock_manager.ps1 + _collab\state\<session>.md."
-} else {
-    Write-Output "Next (optional, if you already have DSH/Agent GUI history for this project):"
-    Write-Output 'Paste into GUI: "Please execute _collab/tasks/T-000_context_export.md strictly, update _collab/STATUS.md (or _collab/state/<session>.md if concurrent), write _collab/reports/T-000_report.md, and append _collab/HANDOFF_LOG.md."'
-}

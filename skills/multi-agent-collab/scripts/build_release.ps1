@@ -1,7 +1,11 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $false)]
-    [string]$OutDir
+    [string]$OutDir,
+
+    [Parameter(Mandatory = $false)]
+    [ValidateSet("all", "plugin", "agensi")]
+    [string]$Format = "all"
 )
 
 Set-StrictMode -Version Latest
@@ -11,9 +15,11 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 [Console]::OutputEncoding = $utf8NoBom
 $OutputEncoding = $utf8NoBom
 
+Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $sourceRoot = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
+$skillSrc = Join-Path $sourceRoot "skills\multi-agent-collab"
 $manifestPath = Join-Path $sourceRoot "plugin.json"
 $manifest = [System.IO.File]::ReadAllText($manifestPath, $utf8NoBom) | ConvertFrom-Json
 $pkgName = [string]$manifest.name
@@ -26,34 +32,89 @@ if (-not (Test-Path -LiteralPath $OutDir)) {
     New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
 }
 
-$zipName = "${pkgName}-v${pkgVer}.zip"
-$zipPath = Join-Path $OutDir $zipName
-if (Test-Path -LiteralPath $zipPath) {
-    Remove-Item -LiteralPath $zipPath -Force
-}
-
-$stageParent = Join-Path $env:TEMP ("stage_" + $pkgName + "_" + (Get-Date -Format "yyyyMMddHHmmss"))
-$stageRoot = Join-Path $stageParent $pkgName
-New-Item -ItemType Directory -Path $stageRoot -Force | Out-Null
-
-try {
-    foreach ($f in @("plugin.json", "README.md", "CHANGELOG.md", "LICENSE", "install.cmd", "gui.cmd")) {
-        $src = Join-Path $sourceRoot $f
-        if (Test-Path -LiteralPath $src) {
-            Copy-Item -LiteralPath $src -Destination (Join-Path $stageRoot $f) -Force
+function New-PosixZipFromFolder {
+    param(
+        [string]$StageParent,
+        [string]$ZipPath
+    )
+    if (Test-Path -LiteralPath $ZipPath) { Remove-Item -LiteralPath $ZipPath -Force }
+    $zip = [System.IO.Compression.ZipFile]::Open($ZipPath, [System.IO.Compression.ZipArchiveMode]::Create)
+    try {
+        $prefix = $StageParent.TrimEnd('\') + '\'
+        $count = 0
+        Get-ChildItem -LiteralPath $StageParent -Recurse -File | Sort-Object FullName | ForEach-Object {
+            $relPosix = $_.FullName.Substring($prefix.Length).Replace('\', '/')
+            [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+                $zip,
+                $_.FullName,
+                $relPosix,
+                [System.IO.Compression.CompressionLevel]::Optimal
+            )
+            $count++
         }
-    }
-    Copy-Item -LiteralPath (Join-Path $sourceRoot "skills") -Destination (Join-Path $stageRoot "skills") -Recurse -Force
-
-    [System.IO.Compression.ZipFile]::CreateFromDirectory($stageParent, $zipPath, [System.IO.Compression.CompressionLevel]::Optimal, $false)
-
-    $fileCount = (Get-ChildItem -LiteralPath $stageRoot -Recurse -File).Count
-    Write-Output "=== Release Package Built ==="
-    Write-Output "Package   : $zipPath"
-    Write-Output "Folder    : $pkgName/"
-    Write-Output "Files     : $fileCount"
-} finally {
-    if (Test-Path -LiteralPath $stageParent) {
-        Remove-Item -LiteralPath $stageParent -Recurse -Force -ErrorAction SilentlyContinue
+        return $count
+    } finally {
+        $zip.Dispose()
     }
 }
+
+$built = New-Object System.Collections.Generic.List[string]
+
+# 1. Full Portable Plugin Bundle (GitHub Release / Antigravity / Setup Control Center)
+if ($Format -in @("all", "plugin")) {
+    $zipPath = Join-Path $OutDir "${pkgName}-v${pkgVer}.zip"
+    $stageParent = Join-Path $env:TEMP ("stage_plugin_" + [guid]::NewGuid().ToString("N").Substring(0, 8))
+    $stageRoot = Join-Path $stageParent $pkgName
+    New-Item -ItemType Directory -Path $stageRoot -Force | Out-Null
+    try {
+        foreach ($f in @("plugin.json", "README.md", "README.zh-CN.md", "CHANGELOG.md", "LICENSE", "setup.cmd")) {
+            $src = Join-Path $sourceRoot $f
+            if (Test-Path -LiteralPath $src) {
+                Copy-Item -LiteralPath $src -Destination (Join-Path $stageRoot $f) -Force
+            }
+        }
+        Copy-Item -LiteralPath (Join-Path $sourceRoot "skills") -Destination (Join-Path $stageRoot "skills") -Recurse -Force
+        $testsSrc = Join-Path $sourceRoot "tests"
+        if (Test-Path -LiteralPath $testsSrc) {
+            Copy-Item -LiteralPath $testsSrc -Destination (Join-Path $stageRoot "tests") -Recurse -Force
+        }
+        $n = New-PosixZipFromFolder -StageParent $stageParent -ZipPath $zipPath
+        Write-Output "[RELEASE OK] Plugin bundle : $zipPath ($n POSIX entries)"
+        [void]$built.Add($zipPath)
+    } finally {
+        if (Test-Path -LiteralPath $stageParent) { Remove-Item -LiteralPath $stageParent -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+}
+
+# 2. Open Agent Skills Standard Bundle (Agensi.io / Claude Code / Codex / Cursor)
+if ($Format -in @("all", "agensi")) {
+    $agensiZip = Join-Path $OutDir "agensi-${pkgName}-v${pkgVer}.zip"
+    $stageParent = Join-Path $env:TEMP ("stage_agensi_" + [guid]::NewGuid().ToString("N").Substring(0, 8))
+    $stageRoot = Join-Path $stageParent $pkgName
+    New-Item -ItemType Directory -Path (Join-Path $stageRoot "scripts") -Force | Out-Null
+    New-Item -ItemType Directory -Path (Join-Path $stageRoot "templates") -Force | Out-Null
+    try {
+        Copy-Item -LiteralPath (Join-Path $skillSrc "SKILL.md") -Destination (Join-Path $stageRoot "SKILL.md") -Force
+        Copy-Item -LiteralPath (Join-Path $sourceRoot "LICENSE") -Destination (Join-Path $stageRoot "LICENSE") -Force
+
+        Get-ChildItem -LiteralPath (Join-Path $skillSrc "scripts") -Recurse -File | ForEach-Object {
+            if ($_.Name -eq "build_release.ps1") { return }
+            $rel = $_.FullName.Substring((Join-Path $skillSrc "scripts").TrimEnd('\').Length + 1)
+            $dest = Join-Path (Join-Path $stageRoot "scripts") $rel
+            $dp = Split-Path -Parent $dest
+            if (-not (Test-Path -LiteralPath $dp)) { New-Item -ItemType Directory -Path $dp -Force | Out-Null }
+            Copy-Item -LiteralPath $_.FullName -Destination $dest -Force
+        }
+        Get-ChildItem -LiteralPath (Join-Path $skillSrc "templates") | ForEach-Object {
+            Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $stageRoot "templates") -Recurse -Force
+        }
+
+        $n = New-PosixZipFromFolder -StageParent $stageParent -ZipPath $agensiZip
+        Write-Output "[RELEASE OK] Agensi bundle : $agensiZip ($n POSIX entries)"
+        [void]$built.Add($agensiZip)
+    } finally {
+        if (Test-Path -LiteralPath $stageParent) { Remove-Item -LiteralPath $stageParent -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+}
+
+Write-Output "=== Dual Release Build Complete ($($built.Count) archive(s)) ==="
