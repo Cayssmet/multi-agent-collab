@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [Parameter(Mandatory = $false)]
     [string]$TargetDir = (Get-Location).Path,
@@ -13,6 +13,13 @@ param(
     [Parameter(Mandatory = $false)]
     [ValidateSet("auto", "en", "zh")]
     [string]$Language = "auto",
+
+    [Parameter(Mandatory = $false)]
+    [ValidateSet("balanced", "quota-saver")]
+    [string]$DispatchPolicy = "balanced",
+
+    [Parameter(Mandatory = $false)]
+    [switch]$WriteIdeRules,
 
     [Parameter(Mandatory = $false)]
     [switch]$IncludeGeminiRule,
@@ -79,6 +86,43 @@ if (-not (Test-Path -LiteralPath $langTemplatesDir)) {
 
 $today = Get-Date -Format "yyyy-MM-dd"
 
+function Get-DispatchPolicyText {
+    param([string]$Policy, [string]$Lang)
+    if ($Lang -eq "zh") {
+        if ($Policy -eq "quota-saver") {
+            $txt = @'
+- **模式：`quota-saver`（强省额度模式）**
+- **主动派单阈值**：只要任务涉及 **≥ 3 个文件编码/重构**、样板代码生成、大范围日志/代码扫描或反复编译调试循环，统括 Agent 必须优先编写 `_collab/tasks/T-xxx.md` 并通过 `dispatch.ps1` 派单给 DSH/中转执行器完成，主力对话仅保留架构设计、代码审查与最终验收。
+- **直接执行例外**：仅限 1–2 个文件的极小改动、纯问答或用户明确要求主力亲自修改的场景。
+'@
+            return $txt.Trim()
+        }
+        $txt = @'
+- **模式：`balanced`（均衡模式 · 多对话同步优先）**
+- **一号核心**：以多对话自动同步、目录锁防冲突与实时状态回执为主，不强行对小改动派单。
+- **派单触发条件**：仅在以下场景派单给 DSH/其他执行器：① 用户明确提出（如“派给 DSH”、“@dsh”、“dispatch”）；② 大规模重任务（> 5 个文件批量重构、大日志/全仓扫描、长循环编译测试）；③ 需要与主对话并行开发独立模块。
+'@
+        return $txt.Trim()
+    } else {
+        if ($Policy -eq "quota-saver") {
+            $txt = @'
+- **Mode: `quota-saver` (Aggressive Offload)**
+- **Proactive dispatch threshold**: Whenever a task involves **≥ 3 files of coding/refactoring**, boilerplate generation, large log/codebase sweeps, or iterative build/test loops, the Coordinator should proactively draft `_collab/tasks/T-xxx.md` and dispatch to DSH / relay executors via `dispatch.ps1`, keeping the Coordinator focused on planning, review, and verification.
+- **Direct-edit exceptions**: Small 1–2 file fixes, pure Q&A, or when the user explicitly asks the Coordinator to edit directly.
+'@
+            return $txt.Trim()
+        }
+        $txt = @'
+- **Mode: `balanced` (Sync-First Default)**
+- **Primary focus**: Seamless multi-session auto-sync, mutex directory locking, and visible sync receipts — do not force dispatch on small routine edits.
+- **Dispatch triggers**: Dispatch to DSH / external executors only when: (1) explicitly requested by the user (`@dsh`, `dispatch`, `offload`), (2) heavy tasks (> 5 files batch refactor, massive log/codebase sweeps, long build/test loops), or (3) true parallel work on an independent module.
+'@
+        return $txt.Trim()
+    }
+}
+
+$dispatchPolicyText = Get-DispatchPolicyText -Policy $DispatchPolicy -Lang $effectiveLang
+
 $collabDir = Join-Path $resolvedTarget "_collab"
 $tasksDir = Join-Path $collabDir "tasks"
 $reportsDir = Join-Path $collabDir "reports"
@@ -140,7 +184,7 @@ foreach ($entry in $fileMap) {
     }
 
     $content = [System.IO.File]::ReadAllText($srcPath, $utf8NoBom)
-    $rendered = $content.Replace("{{WORKSPACE_NAME}}", $ProjectName).Replace("{{DATE}}", $today)
+    $rendered = $content.Replace("{{WORKSPACE_NAME}}", $ProjectName).Replace("{{DATE}}", $today).Replace("{{DISPATCH_POLICY_BLOCK}}", $dispatchPolicyText)
     [System.IO.File]::WriteAllText($destPath, $rendered, $utf8NoBom)
     Write-Output "[OK]   $destPath"
     [void]$created.Add($destPath)
@@ -236,11 +280,67 @@ if ($FixWindowsAcl) {
     Write-Output "[OK]   Granted explicit FullControl ACL on $resolvedTarget for $currentUser (fixes DSH windows-acl Win32 5)."
 }
 
+if ($WriteIdeRules) {
+    $claudePath = Join-Path $resolvedTarget "CLAUDE.md"
+    $claudeTpl = if ($effectiveLang -eq "zh") {
+@'
+# Claude Code 自动协作入口（{{WORKSPACE_NAME}}）
+
+本工作区启用了 `_collab/` 多对话协作协议，完整规则请立即遵循根目录 `AGENTS.md`。
+开工前必须先读取 `_collab/STATUS.md` 并检查 `_collab/REGISTRY.json` 活动锁，并在回复末尾附带 1 行同步回执：
+`[Collab] 已同步 STATUS.md | 锁: <N 个活跃 或 无> | 已更新: <文件名 或 无>`
+'@
+    } else {
+@'
+# Claude Code Auto-Collab Pointer ({{WORKSPACE_NAME}})
+
+This workspace uses `_collab/` multi-session collaboration. Follow `AGENTS.md` automatically on turn 1.
+Before editing files, read `_collab/STATUS.md`, check `_collab/REGISTRY.json` locks, and include a 1-line sync receipt at the end of your reply:
+`[Collab] Synced STATUS.md | Locks: <N active or none> | Updated: <file(s) or none>`
+'@
+    }
+    $claudeBody = $claudeTpl.Replace("{{WORKSPACE_NAME}}", $ProjectName)
+    if ((Test-Path -LiteralPath $claudePath) -and (-not $Force)) {
+        Write-Output "[SKIP] $claudePath (already exists; use -Force to overwrite)"
+        [void]$skipped.Add($claudePath)
+    } else {
+        [System.IO.File]::WriteAllText($claudePath, $claudeBody, $utf8NoBom)
+        Write-Output "[OK]   $claudePath"
+        [void]$created.Add($claudePath)
+    }
+
+    $cursorRulesDir = Join-Path $resolvedTarget ".cursor\rules"
+    if (-not (Test-Path -LiteralPath $cursorRulesDir)) {
+        New-Item -ItemType Directory -Path $cursorRulesDir -Force | Out-Null
+    }
+    $cursorRulePath = Join-Path $cursorRulesDir "multi-agent-collab.mdc"
+    $cursorBody = @'
+---
+description: "Auto-sync _collab/STATUS.md and directory locks in REGISTRY.json for multi-session collaboration."
+alwaysApply: true
+---
+
+This workspace uses `_collab/` multi-session collaboration (see `AGENTS.md`).
+1. On turn 1 before editing files, read `_collab/STATUS.md` and check `_collab/REGISTRY.json`. Never modify paths locked by another active session.
+2. Include a 1-line sync receipt at the end of your reply: `[Collab] Synced STATUS.md | Locks: <N active or none> | Updated: <file(s) or none>`.
+3. Update `_collab/state/<session>.md` (or `_collab/STATUS.md`) and append `_collab/HANDOFF_LOG.md` when finished.
+'@
+    if ((Test-Path -LiteralPath $cursorRulePath) -and (-not $Force)) {
+        Write-Output "[SKIP] $cursorRulePath (already exists; use -Force to overwrite)"
+        [void]$skipped.Add($cursorRulePath)
+    } else {
+        [System.IO.File]::WriteAllText($cursorRulePath, $cursorBody, $utf8NoBom)
+        Write-Output "[OK]   $cursorRulePath"
+        [void]$created.Add($cursorRulePath)
+    }
+}
+
 Write-Output ""
 Write-Output "=== Multi-Agent Collab Bootstrap Summary ==="
 Write-Output "Workspace : $resolvedTarget"
 Write-Output "Project   : $ProjectName"
 Write-Output "Mode      : $Mode"
+Write-Output "Policy    : $DispatchPolicy"
 Write-Output "Language  : $langFolder"
 Write-Output "Created   : $($created.Count)"
 Write-Output "Skipped   : $($skipped.Count)"

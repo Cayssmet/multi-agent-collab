@@ -2,6 +2,19 @@
 
 本项目遵循[语义化版本（SemVer）](https://semver.org/lang/zh-CN/)，唯一版本号来源为 [`plugin.json`](plugin.json)。
 
+## [3.1.0] - 2026-12-08
+
+### 真高清无边框 GUI、全自动多对话感知与双派单策略
+- **根治高分屏模糊 + 无边框紧凑窗口（`control_center.ps1`）**：
+  - 在加载 WPF 前调用 Win32 `SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)` + `UseLayoutRounding` / `SnapsToDevicePixels` / `TextFormattingMode="Display"` / `ClearType`，彻底消除 PowerShell 宿主在 125%–200% 缩放屏幕上的模糊发虚问题。
+  - 升级为无边框现代圆角窗口（`WindowStyle="None"` + `WindowChrome` 原生拖拽/缩放 + Windows 11 原生圆角 `DwmSetWindowAttribute`，右上角集成极简 `─` / `✕` 按钮），整体尺寸收紧为精致紧凑的 `780×560`。
+- **全自动感知与双重同步可见性**：
+  - 新增 Antigravity 插件级常驻规则 **`rules/AGENTS.md`**（附带自定义页插件图标 `assets/logo.svg`）：仅在工作区存在 `_collab/` 时零干扰自动激活，强制要求每个新对话开工自动同步 `STATUS.md` 与锁表，并在回复末尾输出 **1 行同步回执**（`[Collab] 已同步 STATUS.md | 锁: ... | 已更新: ...`），无需用户反复提醒。
+  - `init_collab.ps1` 新增 `-WriteIdeRules`，可选一键生成 `CLAUDE.md` 与 `.cursor/rules/multi-agent-collab.mdc`（`alwaysApply: true`）。
+  - 控制中心第 3 页升级为 **实时协作监控（Collab Monitor）**：支持 **3 秒自动刷新**，实时呈现 `STATUS.md` 更新时间与摘要、活动锁表、`_collab/*.md` 最近修改时间线与 `HANDOFF_LOG.md` 最新动态。
+- **双派单策略模式（`balanced` / `quota-saver`）**：
+  - `init_collab.ps1` 与控制中心新增 **派单策略** 选项：默认 **`balanced`（均衡模式 · 多对话同步优先）**，仅在大任务（>5 文件）或用户口令时派单；切换到 **`quota-saver`（强省额度模式）** 后，规则要求 ≥3 文件编码/重构优先派单给 DSH 或中转站执行器。
+
 ## [3.0.1] - 2026-12-08
 
 ### 图标与可视化启动器优化

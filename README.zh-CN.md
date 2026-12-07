@@ -1,4 +1,4 @@
-# Multi-Agent Collab（`v3.0.1`）
+# Multi-Agent Collab（`v3.1.0`）
 
 [English](README.md) | **简体中文**
 
@@ -25,12 +25,11 @@
 
 ### 方式一：双击 `setup.cmd` 打开控制中心（推荐）
 
-1. 下载并解压 `multi-agent-collab-v3.0.1.zip`（或克隆本仓库）。
-2. **双击根目录 `Setup.exe`**（带自定义图标、无黑框闪现，完整开源源码见 `skills/multi-agent-collab/assets/SetupLauncher.cs`）或 **`setup.cmd`** 启动 Fluent WPF 控制中心。
-3. 在 **部署与初始化** 标签页中：
-   - 点击 **自动扫描宿主**，自动识别本机已安装的 **Antigravity / Claude Code / Codex CLI / Cursor**；
-   - 勾选需要安装的宿主，点击 **安装 / 更新所选**（支持宿主监听安全原地同步，自动清理旧版残留与孤儿文件）；
-   - 在下方 **工作区初始化** 卡片中选择任意项目目录，按需选择 `full`（完整多 Agent 协同）或 `multi-session`（纯多对话极简锁），一键初始化 `_collab/`。
+1. 下载并解压 `multi-agent-collab-v3.1.0.zip`（或克隆本仓库）。
+2. **双击根目录 `Setup.exe`**（带蓝紫自定义图标、无黑框闪现、Per-Monitor V2 真高清无边框圆角窗）或 **`setup.cmd`** 启动 Fluent WPF 控制中心。
+3. 在 **部署与安装** 标签页中：
+   - 点击 **刷新** 自动识别 **Antigravity / Claude Code / Codex CLI / Cursor**，点击 **安装 / 升级所选**（Antigravity 会同时安装常驻自动感知规则 `rules/AGENTS.md`，新对话进入带 `_collab/` 的工作区将自动同步并输出 1 行回执，无需手动提醒）；
+   - 在 **初始化业务项目工作区** 卡片中选择项目目录，按需切换 **派单策略**（`均衡模式` 多对话同步优先 vs `强省额度模式` ≥3 文件优先派单 DSH/中转），可选勾选 **同步生成 CLAUDE.md 与 Cursor 规则**，一键初始化。
 
 > 窗口右上角支持实时热切换 **`EN / 中文`** 与 **`浅色 / 深色`** 主题，偏好持久化保存至 `%USERPROFILE%\.dsh\multi-agent-ui.json`（首次运行自动跟随 Windows 系统语言）。
 
@@ -53,9 +52,9 @@
 .\setup.cmd init -TargetDir "C:\work\my-project" -Mode multi-session -Language zh
 ```
 
-### 方式三：Open Agent Skills 标准技能包（`agensi-multi-agent-collab-v3.0.1.zip`）
+### 方式三：Open Agent Skills 标准技能包（`agensi-multi-agent-collab-v3.1.0.zip`）
 
-如需上架 Agensi.io 等 Open Agent Skills 平台，或直接解压到 `.claude/skills/`、`.codex/skills/`、`.cursor/skills/`，可使用构建产物中的纯脚本无 `.exe` 版 `agensi-multi-agent-collab-v3.0.1.zip`（100% POSIX `/` 路径格式，仅含 `multi-agent-collab/SKILL.md`、`LICENSE`、`assets/app.ico`、`scripts/`、`templates/`）。
+如需上架 Agensi.io 等 Open Agent Skills 平台，或直接解压到 `.claude/skills/`、`.codex/skills/`、`.cursor/skills/`，可使用构建产物中的纯脚本无 `.exe` 版 `agensi-multi-agent-collab-v3.1.0.zip`（100% POSIX `/` 路径格式，仅含 `multi-agent-collab/SKILL.md`、`LICENSE`、`assets/app.ico`、`scripts/`、`templates/`）。
 
 ---
 
@@ -67,7 +66,7 @@
 | :--- | :--- |
 | **部署与初始化** | 多宿主（Antigravity / Claude Code / Codex / Cursor）探测、安装、更新、卸载；任意工作区目录选择器，一键初始化 `_collab/`（可选 `full`/`multi-session`、模板语言 `auto`/`en`/`zh`、是否写入 `.gitignore`、独立脚本、Windows ACL 修复）。 |
 | **中转通道与模型** | 默认保留官方 `official` 通道，支持新增/管理 4 种协议中转配置（`openai-completions` / `anthropic-messages` / `openai-responses` / `google-generative-ai`）；API Key 通过 **Windows DPAPI (`CurrentUser`)** 本地加密存储；支持 TLS 1.2 **一键拉取模型** 与离线 `dsh --dump-config` Schema 校验。 |
-| **工作区锁状态** | 实时只读查看任意工作区 `_collab/REGISTRY.json` 中的活动锁（会话、Agent、PID 存活状态、锁定路径、任务、过期时间），支持一键 **强制释放** 崩溃残留锁，以及一键运行自动化测试套件。 |
+| **实时协作监控** | 支持 **3 秒自动刷新** 的严格只读协作看板：顶部实时展示 `STATUS.md` 最后更新时间与摘要，中间展示活动目录锁（会话、Agent、PID 存活状态、锁定路径、过期时间），底部展示 `_collab/*.md` 最新变动与 `HANDOFF_LOG.md` 交接流，并支持一键 **强制释放** 与 **运行自动化压测**。 |
 | **环境诊断（Doctor）** | 一键检查 PowerShell、WPF/DPAPI、Git、DSH CLI（支持 Windows 注册表免 PATH 自动探测）、DSH headless 鉴权/通道状态，以及 Claude / Codex / Gemini CLI 可用性。 |
 
 ### 常用命令行工作流

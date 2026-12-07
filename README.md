@@ -1,4 +1,4 @@
-# Multi-Agent Collab (`v3.0.1`)
+# Multi-Agent Collab (`v3.1.0`)
 
 **English** | [简体中文](README.zh-CN.md)
 
@@ -25,12 +25,11 @@ When running multiple AI conversations or combining a high-reasoning Coordinator
 
 ### Option A — One-Click Control Center (Recommended)
 
-1. Download and extract `multi-agent-collab-v3.0.1.zip` (or clone this repo).
-2. **Double-click `Setup.exe`** (native icon launcher, zero console flash; full source in `skills/multi-agent-collab/assets/SetupLauncher.cs`) or **`setup.cmd`** in the folder root.
+1. Download and extract `multi-agent-collab-v3.1.0.zip` (or clone this repo).
+2. **Double-click `Setup.exe`** (native icon launcher, zero console flash, crisp Per-Monitor V2 HiDPI borderless window) or **`setup.cmd`** in the folder root.
 3. In the **Deploy & Setup** tab:
-   - Click **Auto-Detect Hosts** to scan for **Antigravity**, **Claude Code**, **Codex CLI**, and **Cursor**.
-   - Select your hosts and click **Install / Update Selected** (uses watcher-safe in-place sync and automatically cleans legacy/orphan files).
-   - Use the lower **Workspace Bootstrapper** card to pick any project folder and initialize `_collab/` (`full` or `multi-session`, `Auto / English / 中文`).
+   - Click **Refresh** to scan for **Antigravity**, **Claude Code**, **Codex CLI**, and **Cursor**, then click **Install / Update Selected** (Antigravity installs both the skill and an always-on global rule `rules/AGENTS.md` so new conversations auto-sync `_collab/` without manual reminders).
+   - In **Initialize Project Workspace**, pick your project folder, choose **Dispatch Policy** (`Balanced` sync-first vs `Quota-Saver` ≥3-file offload to DSH/relay), optionally check **Also write CLAUDE.md & Cursor rule**, and click **Initialize Workspace**.
 
 > Top-right header buttons toggle **`EN / 中文`** and **`Light / Dark`** instantly; preferences are saved to `%USERPROFILE%\.dsh\multi-agent-ui.json`. First run automatically follows your Windows UI language.
 
@@ -53,9 +52,9 @@ When running multiple AI conversations or combining a high-reasoning Coordinator
 .\setup.cmd init -TargetDir "C:\work\my-project" -Mode multi-session -Language en
 ```
 
-### Option C — Open Agent Skills Package (`agensi-multi-agent-collab-v3.0.1.zip`)
+### Option C — Open Agent Skills Package (`agensi-multi-agent-collab-v3.1.0.zip`)
 
-For Open Agent Skills registries (such as Agensi.io) or manual skill drops into `.claude/skills/`, `.codex/skills/`, or `.cursor/skills/`, use the dedicated POSIX-compliant, zero-binary `agensi-multi-agent-collab-v3.0.1.zip` bundle containing `multi-agent-collab/SKILL.md`, `LICENSE`, `assets/app.ico`, `scripts/`, and `templates/`.
+For Open Agent Skills registries (such as Agensi.io) or manual skill drops into `.claude/skills/`, `.codex/skills/`, or `.cursor/skills/`, use the dedicated POSIX-compliant, zero-binary `agensi-multi-agent-collab-v3.1.0.zip` bundle containing `multi-agent-collab/SKILL.md`, `LICENSE`, `assets/app.ico`, `scripts/`, and `templates/`.
 
 ---
 
@@ -67,7 +66,7 @@ For Open Agent Skills registries (such as Agensi.io) or manual skill drops into 
 | :--- | :--- |
 | **Deploy & Setup** | Detect, install, update, or uninstall across Antigravity / Claude Code / Codex / Cursor; bootstrap any workspace folder with mode (`full` / `multi-session`), template language (`auto` / `en` / `zh`), `.gitignore` rules, standalone scripts, and optional Windows ACL fix. |
 | **Endpoints & Models** | Keep `official` DSH as default or add custom relay profiles (`openai-completions`, `anthropic-messages`, `openai-responses`, `google-generative-ai`). API keys are encrypted at rest via **Windows DPAPI (`CurrentUser`)**. Click **Fetch Models** (TLS 1.2) to populate the editable Model ID dropdown and **Validate Schema** to test offline via `dsh --dump-config`. |
-| **Workspace Locks** | Inspect live locks in any workspace's `_collab/REGISTRY.json` (Session, Agent, PID Alive/Dead, Paths, Task, Expiry), **Force Release** crashed locks in one click, or run the built-in **Test Suite**. |
+| **Collab Monitor** | Live read-only dashboard with **3-second auto-refresh**: displays `STATUS.md` last-modified timestamp & summary, active locks in `_collab/REGISTRY.json` (PID Alive/Dead, Paths, Task, Expiry), recent `_collab/*.md` & `HANDOFF_LOG.md` updates, 1-click **Force Release**, and **Run Test Suite**. |
 | **Doctor** | One-click health check for PowerShell, WPF/DPAPI, Git, DSH CLI (with Windows Registry auto-discovery), DSH headless auth/relay status, Claude Code, Codex CLI, and Gemini CLI. |
 
 ### Everyday CLI Workflows

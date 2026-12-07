@@ -74,9 +74,11 @@ if ($Format -in @("all", "plugin")) {
             }
         }
         Copy-Item -LiteralPath (Join-Path $sourceRoot "skills") -Destination (Join-Path $stageRoot "skills") -Recurse -Force
-        $testsSrc = Join-Path $sourceRoot "tests"
-        if (Test-Path -LiteralPath $testsSrc) {
-            Copy-Item -LiteralPath $testsSrc -Destination (Join-Path $stageRoot "tests") -Recurse -Force
+        foreach ($extraDir in @("rules", "assets", "tests")) {
+            $dSrc = Join-Path $sourceRoot $extraDir
+            if (Test-Path -LiteralPath $dSrc) {
+                Copy-Item -LiteralPath $dSrc -Destination (Join-Path $stageRoot $extraDir) -Recurse -Force
+            }
         }
         $n = New-PosixZipFromFolder -StageParent $stageParent -ZipPath $zipPath
         Write-Output "[RELEASE OK] Plugin bundle : $zipPath ($n POSIX entries)"

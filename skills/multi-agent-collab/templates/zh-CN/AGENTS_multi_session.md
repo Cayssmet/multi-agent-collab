@@ -25,10 +25,11 @@
    - 返回退出码 `3`（`[LOCK CONFLICT]`）：另一活跃对话正锁定重叠目录，**严禁强行修改**；
    - 返回退出码 `4`（`[LOCK ERROR]`）：`REGISTRY.json` 损坏（fail-closed 保护），请先人工检查修复；
    - 长任务需要续租时运行：`_collab\lock_manager.ps1 -Action renew -SessionId "<你的会话名>" -OwnerToken "<token>"`。
-3. **完工写分片状态 + 追加日志**：
+3. **完工写分片状态 + 追加日志 + 输出 1 行同步回执**：
    - 将本轮进展、改动文件、验证结果与未决事项写入 `_collab/state/<你的会话名>.md`（≤ 40 行）；
    - 在 `_collab/HANDOFF_LOG.md` 末尾追加一条精简交接记录；
-   - 若当前没有其他活跃对话冲突（或用户明确要求汇总），再将各 `_collab/state/*.md` 合并整理进 `_collab/STATUS.md`。
+   - 若当前没有其他活跃对话冲突（或用户明确要求汇总），再将各 `_collab/state/*.md` 合并整理进 `_collab/STATUS.md`；
+   - 在回复末尾附带 1 行同步回执：`[Collab] 已同步 STATUS.md | 锁: <N 个活跃 或 无> | 已更新: <文件名 或 无>`。
 4. **完工凭 Token 释放目录锁**：
    ```powershell
    powershell -NoProfile -ExecutionPolicy Bypass -File _collab\lock_manager.ps1 -Action release -SessionId "<你的会话名>" -OwnerToken "<token>"

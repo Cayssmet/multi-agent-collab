@@ -235,6 +235,14 @@ foreach ($t in $effectiveTargets) {
         }
         $destSkills = Join-Path $destDir "skills"
         $orphans = Sync-DirectoryInPlace -SrcDir (Join-Path $sourceRoot "skills") -DestDir $destSkills
+        $rulesSrc = Join-Path $sourceRoot "rules"
+        if (Test-Path -LiteralPath $rulesSrc) {
+            $orphans += Sync-DirectoryInPlace -SrcDir $rulesSrc -DestDir (Join-Path $destDir "rules")
+        }
+        $rootAssetsSrc = Join-Path $sourceRoot "assets"
+        if (Test-Path -LiteralPath $rootAssetsSrc) {
+            $orphans += Sync-DirectoryInPlace -SrcDir $rootAssetsSrc -DestDir (Join-Path $destDir "assets")
+        }
 
         # Best-effort legacy agy-dsh-collab cleanup
         $legacyDir = Join-Path $homeBase ".gemini\config\plugins\agy-dsh-collab"

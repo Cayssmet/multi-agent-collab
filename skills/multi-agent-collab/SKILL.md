@@ -5,7 +5,7 @@ license: MIT
 compatibility: "Windows 10/11 with PowerShell 5.1+, .NET WPF & DPAPI, and optional Git for post-run scope auditing. Works with Antigravity, DeepSeek Harness (DSH), Claude Code, Codex CLI, Cursor, and Gemini CLI."
 metadata:
   author: Cayssmet
-  version: "3.0.1"
+  version: "3.1.0"
   repository: "https://github.com/Cayssmet/multi-agent-collab"
 ---
 
@@ -37,6 +37,8 @@ Never ask users to paste raw API keys into chat, repository files, or `_collab/`
    powershell -NoProfile -ExecutionPolicy Bypass -File "<skill-dir>\scripts\init_collab.ps1" -TargetDir "<workspace-root>" -Language auto
    ```
    - `-Language auto|en|zh`: `auto` follows the Control Center UI preference (`~/.dsh/multi-agent-ui.json`) or Windows UI culture (`zh*` -> Chinese templates, otherwise English templates).
+   - `-DispatchPolicy balanced|quota-saver`: `balanced` (default) prioritizes automatic multi-session sync and dispatches on explicit keywords or heavy tasks (>5 files); `quota-saver` proactively offloads ≥3-file edits, boilerplate, and build/test loops to DSH/relay executors.
+   - `-WriteIdeRules`: also writes lightweight `CLAUDE.md` and `.cursor/rules/multi-agent-collab.mdc` (`alwaysApply: true`) so Claude Code and Cursor sessions auto-activate without manual reminders.
    - `-Mode full` (default): full Coordinator + Executor layout (`AGENTS.md`, `STATUS.md`, `HANDOFF_LOG.md`, `REGISTRY.json`, `state/`, `tasks/`, `reports/`).
    - `-Mode multi-session`: lightweight single-agent parallel conversation layout (`AGENTS.md` with built-in `lock_manager.ps1` commands + `_collab/lock_manager.ps1` + `REGISTRY.json` + `state/` + `STATUS.md` + `HANDOFF_LOG.md`, without `GEMINI.md` or external adapters).
    - `-IncludeGeminiRule`: also write `GEMINI.md` (only needed when teammates do not install the global plugin).

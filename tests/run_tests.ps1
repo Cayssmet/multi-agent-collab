@@ -65,7 +65,7 @@ Pass-Test "1. AST syntax check ($($psFiles.Count) PowerShell files)"
 # 2. plugin.json + strict SKILL.md YAML frontmatter check
 $pJson = [System.IO.File]::ReadAllText((Join-Path $repoRoot "plugin.json"), $utf8NoBom) | ConvertFrom-Json
 Assert-True ($pJson.name -eq "multi-agent-collab") "plugin.json name mismatch"
-Assert-True ($pJson.version -eq "3.0.1") "plugin.json version expected 3.0.1, got $($pJson.version)"
+Assert-True ($pJson.version -eq "3.1.0") "plugin.json version expected 3.1.0, got $($pJson.version)"
 Assert-True ($pJson.suggestedPrompts.Count -eq 3) "plugin.json suggestedPrompts count != 3"
 
 $skillPath = Join-Path $repoRoot "skills\multi-agent-collab\SKILL.md"
@@ -213,19 +213,22 @@ try {
     New-Item -ItemType Directory -Path $enWs -Force | Out-Null
     New-Item -ItemType Directory -Path $zhWs -Force | Out-Null
 
-    $enRes = Invoke-PsCapture -ArgList @("-File", $initScript, "-TargetDir", $enWs, "-Mode", "full", "-Language", "en", "-IncludeGeminiRule")
+    $enRes = Invoke-PsCapture -ArgList @("-File", $initScript, "-TargetDir", $enWs, "-Mode", "full", "-Language", "en", "-DispatchPolicy", "quota-saver", "-WriteIdeRules", "-IncludeGeminiRule")
     Assert-True ($enRes.ExitCode -eq 0) "init_collab -Language en failed: $($enRes.Output -join "`n")"
     $enAgents = [System.IO.File]::ReadAllText((Join-Path $enWs "AGENTS.md"), $utf8NoBom)
     $enReg = [System.IO.File]::ReadAllText((Join-Path $enWs "_collab\REGISTRY.json"), $utf8NoBom) | ConvertFrom-Json
     Assert-True ($enAgents -match "Multi-Agent & Multi-Session Collaboration Protocol") "EN AGENTS.md missing expected English title"
+    Assert-True ($enAgents -match "quota-saver") "EN AGENTS.md missing quota-saver policy"
     Assert-True ($enAgents -notmatch "[\u4e00-\u9fff]") "EN AGENTS.md unexpectedly contains Chinese characters"
     Assert-True ($enReg.schemaVersion -eq 2) "EN REGISTRY.json schemaVersion != 2"
+    Assert-True (Test-Path -LiteralPath (Join-Path $enWs "CLAUDE.md")) "WriteIdeRules did not create CLAUDE.md"
+    Assert-True (Test-Path -LiteralPath (Join-Path $enWs ".cursor\rules\multi-agent-collab.mdc")) "WriteIdeRules did not create Cursor rule"
 
-    $zhRes = Invoke-PsCapture -ArgList @("-File", $initScript, "-TargetDir", $zhWs, "-Mode", "full", "-Language", "zh", "-IncludeGeminiRule")
+    $zhRes = Invoke-PsCapture -ArgList @("-File", $initScript, "-TargetDir", $zhWs, "-Mode", "full", "-Language", "zh", "-DispatchPolicy", "balanced", "-IncludeGeminiRule")
     Assert-True ($zhRes.ExitCode -eq 0) "init_collab -Language zh failed: $($zhRes.Output -join "`n")"
     $zhAgents = [System.IO.File]::ReadAllText((Join-Path $zhWs "AGENTS.md"), $utf8NoBom)
-    Assert-True ($zhAgents -match "[\u4e00-\u9fff]") "ZH AGENTS.md missing Chinese content"
-    Pass-Test "9. Bilingual init_collab test (-Language en & -Language zh)"
+    Assert-True ($zhAgents -match "[\u4e00-\u9fff]" -and $zhAgents -match "balanced") "ZH AGENTS.md missing Chinese or balanced policy content"
+    Pass-Test "9. Bilingual init_collab test (EN quota-saver + IDE rules, ZH balanced)"
 
     # 10. Multi-host install_plugin.ps1 test (all 4 hosts + orphan/legacy cleanup + JSON detect + uninstall)
     $fakeHome = Join-Path $tmpRoot "fake_home"
@@ -241,6 +244,9 @@ try {
     $instRes = Invoke-PsCapture -ArgList @("-File", $installScript, "-Targets", "antigravity,claude,codex,cursor", "-CustomRootDir", $fakeHome)
     Assert-True ($instRes.ExitCode -eq 0) "Multi-host install failed: $($instRes.Output -join "`n")"
     Assert-True (Test-Path -LiteralPath (Join-Path $agyDest "setup.cmd")) "Antigravity missing setup.cmd"
+    Assert-True (Test-Path -LiteralPath (Join-Path $agyDest "Setup.exe")) "Antigravity missing Setup.exe"
+    Assert-True (Test-Path -LiteralPath (Join-Path $agyDest "rules\AGENTS.md")) "Antigravity missing always-on rules/AGENTS.md"
+    Assert-True (Test-Path -LiteralPath (Join-Path $agyDest "assets\logo.svg")) "Antigravity missing assets/logo.svg"
     Assert-True (-not (Test-Path -LiteralPath (Join-Path $agyDest "install.cmd"))) "Legacy install.cmd was not cleaned"
     Assert-True (-not (Test-Path -LiteralPath (Join-Path $agyOrphanDir "stale_orphan.ps1"))) "Orphan script was not cleaned"
     foreach ($hostDir in @(".claude\skills\multi-agent-collab", ".codex\skills\multi-agent-collab", ".cursor\skills\multi-agent-collab")) {
@@ -273,7 +279,7 @@ try {
     $cliHelp = Invoke-PsCapture -ArgList @("-File", $cliScript, "help")
     Assert-True (($cliHelp.ExitCode -eq 0) -and (($cliHelp.Output -join "`n") -match "setup\.cmd install")) "cli.ps1 help failed"
     $cliVer = Invoke-PsCapture -ArgList @("-File", $cliScript, "version")
-    Assert-True (($cliVer.ExitCode -eq 0) -and (($cliVer.Output -join "`n") -match "v3\.0\.1")) "cli.ps1 version failed"
+    Assert-True (($cliVer.ExitCode -eq 0) -and (($cliVer.Output -join "`n") -match "v3\.1\.0")) "cli.ps1 version failed"
     $cliBad = Invoke-PsCapture -ArgList @("-File", $cliScript, "nonexistent-subcmd")
     Assert-True ($cliBad.ExitCode -eq 2) "cli.ps1 unknown subcommand expected exit 2, got $($cliBad.ExitCode)"
 
@@ -285,7 +291,7 @@ try {
     } finally {
         $ErrorActionPreference = $oldPref
     }
-    Assert-True (($cmdCode -eq 0) -and (($cmdOut -join "`n") -match "v3\.0\.1")) "setup.cmd version failed (exit $cmdCode): $($cmdOut -join "`n")"
+    Assert-True (($cmdCode -eq 0) -and (($cmdOut -join "`n") -match "v3\.1\.0")) "setup.cmd version failed (exit $cmdCode): $($cmdOut -join "`n")"
     Pass-Test "11. doctor.ps1 -AsJson, cli.ps1 router, and setup.cmd dispatch check"
 
     # 12. Fluent WPF Control Center + DPAPI + config_gui.ps1 backward-compat smoke test
@@ -320,6 +326,8 @@ try {
                 Assert-True ($names -contains "multi-agent-collab/Setup.exe") "Plugin ZIP missing Setup.exe"
                 Assert-True ($names -contains "multi-agent-collab/setup.cmd") "Plugin ZIP missing setup.cmd"
                 Assert-True ($names -contains "multi-agent-collab/plugin.json") "Plugin ZIP missing plugin.json"
+                Assert-True ($names -contains "multi-agent-collab/rules/AGENTS.md") "Plugin ZIP missing rules/AGENTS.md"
+                Assert-True ($names -contains "multi-agent-collab/assets/logo.svg") "Plugin ZIP missing assets/logo.svg"
                 Assert-True ($names -contains "multi-agent-collab/README.md") "Plugin ZIP missing README.md"
                 Assert-True ($names -contains "multi-agent-collab/README.zh-CN.md") "Plugin ZIP missing README.zh-CN.md"
                 Assert-True ($names -contains "multi-agent-collab/skills/multi-agent-collab/assets/app.ico") "Plugin ZIP missing assets/app.ico"

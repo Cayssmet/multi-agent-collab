@@ -23,6 +23,45 @@ $OutputEncoding = $utf8NoBom
 
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch {}
 
+# Enable crisp Per-Monitor V2 DPI awareness BEFORE loading WPF (fixes blurry scaling on 125%-200% displays)
+if (-not ([System.Management.Automation.PSTypeName]'MacNativeUi').Type) {
+    try {
+        Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class MacNativeUi {
+    [DllImport("user32.dll")]
+    private static extern bool SetProcessDpiAwarenessContext(IntPtr value);
+    [DllImport("shcore.dll")]
+    private static extern int SetProcessDpiAwareness(int value);
+    [DllImport("user32.dll")]
+    private static extern bool SetProcessDPIAware();
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+    public static void EnableCrispDpi() {
+        try { if (SetProcessDpiAwarenessContext(new IntPtr(-4))) return; } catch {}
+        try { if (SetProcessDpiAwareness(2) == 0) return; } catch {}
+        try { SetProcessDPIAware(); } catch {}
+    }
+
+    public static void ApplyWin11Frame(IntPtr hwnd, bool isDark) {
+        if (hwnd == IntPtr.Zero) return;
+        try {
+            int roundPref = 2; // DWMWCP_ROUND
+            DwmSetWindowAttribute(hwnd, 33, ref roundPref, sizeof(int));
+        } catch {}
+        try {
+            int darkVal = isDark ? 1 : 0;
+            DwmSetWindowAttribute(hwnd, 20, ref darkVal, sizeof(int));
+        } catch {}
+    }
+}
+"@ -ErrorAction Stop
+    } catch {}
+}
+try { [MacNativeUi]::EnableCrispDpi() } catch {}
+
 Add-Type -AssemblyName PresentationFramework
 Add-Type -AssemblyName PresentationCore
 Add-Type -AssemblyName WindowsBase
@@ -299,10 +338,10 @@ $script:i18n = @{
         ThemeToLight      = "Light"
         TabDeploy         = "Deploy & Setup"
         TabEndpoints      = "Endpoints & Models"
-        TabLocks          = "Workspace Locks"
+        TabLocks          = "Collab Monitor"
         TabDoctor         = "Doctor"
         CardHostsTitle    = "Global Host Installation (Auto-Detected)"
-        CardHostsDesc     = "Install once to use across all workspaces. Select one or more detected AI coding hosts:"
+        CardHostsDesc     = "Install once to use across all workspaces (includes always-on auto-sync rule):"
         BtnInstallHosts   = "Install / Update Selected"
         BtnUninstallHosts = "Uninstall Selected"
         BtnRefresh        = "Refresh"
@@ -311,11 +350,15 @@ $script:i18n = @{
         BtnBrowse         = "Browse..."
         LblMode           = "Mode:"
         ModeFull          = "Full Multi-Agent (Coordinator + Executor)"
-        ModeMulti         = "Peer Multi-Session (DSH / Single-Agent Locks Only)"
+        ModeMulti         = "Peer Multi-Session (Single-Agent Locks Only)"
+        LblPolicy         = "Dispatch Policy:"
+        PolicyBalanced    = "Balanced (Sync-First, dispatch on demand / >5 files)"
+        PolicyQuotaSaver  = "Quota-Saver (Offload >=3 files to DSH / relay)"
         LblTplLang        = "Templates:"
         ChkGitIgnore      = "Auto-update .gitignore"
+        ChkWriteIdeRules  = "Also write CLAUDE.md & Cursor rule"
         ChkFixAcl         = "Fix Windows DSH ACL (Win32 5)"
-        ChkStandalone     = "Copy standalone scripts (without global plugin)"
+        ChkStandalone     = "Copy standalone scripts"
         BtnInitWs         = "Initialize Workspace"
         CardActiveTitle   = "Default Execution Channel (DSH Headless)"
         LblActiveCh       = "Active Channel:"
@@ -335,11 +378,12 @@ $script:i18n = @{
         BtnSaveProfile    = "Save (DPAPI)"
         BtnDeleteProfile  = "Delete"
         BtnValidate       = "Validate Schema"
-        CardLocksTitle    = "Active Directory Locks (_collab/REGISTRY.json)"
-        BtnRefreshLocks   = "Refresh Locks"
-        BtnForceRelease   = "Force Release Selected"
+        CardLocksTitle    = "Live Collab Monitor (STATUS.md + Locks + Handoffs)"
+        ChkAutoRefresh    = "Auto-refresh (3s)"
+        BtnRefreshLocks   = "Refresh"
+        BtnForceRelease   = "Force Release Lock"
         BtnRunTests       = "Run Test Suite"
-        LocksHint         = "Read-only inspection. Use Force Release only if an agent crashed without releasing its lock."
+        LocksHint         = "Read-only live monitor. Track whether chats synced STATUS.md, updated state shards, or hold active locks."
         CardDoctorTitle   = "Environment Health Check"
         BtnRunDoctor      = "Run Health Check"
         StatusReady       = "Ready"
@@ -355,10 +399,10 @@ $script:i18n = @{
         ThemeToLight      = "浅色"
         TabDeploy         = "部署与安装"
         TabEndpoints      = "通道与模型"
-        TabLocks          = "工作区锁监控"
+        TabLocks          = "实时协作监控"
         TabDoctor         = "环境体检"
         CardHostsTitle    = "多宿主全局安装（自动探测）"
-        CardHostsDesc     = "一次安装，全工作区自动可用。勾选你要安装或升级的 AI 宿主："
+        CardHostsDesc     = "一次安装全工作区自动感知（含 Antigravity 常驻同步规则）："
         BtnInstallHosts   = "安装 / 升级所选"
         BtnUninstallHosts = "卸载所选"
         BtnRefresh        = "刷新"
@@ -367,11 +411,15 @@ $script:i18n = @{
         BtnBrowse         = "浏览..."
         LblMode           = "协作模式:"
         ModeFull          = "完整多 Agent（统括 + 执行器）"
-        ModeMulti         = "纯多对话防撞车（DSH / 单 Agent 极简）"
+        ModeMulti         = "纯多对话防撞车（单 Agent 极简锁）"
+        LblPolicy         = "派单策略:"
+        PolicyBalanced    = "均衡模式（多对话同步优先，大任务/口令再派单）"
+        PolicyQuotaSaver  = "强省额度模式（≥3 文件编码优先派单给 DSH/中转）"
         LblTplLang        = "模板语言:"
         ChkGitIgnore      = "自动补齐 .gitignore"
+        ChkWriteIdeRules  = "同步生成 CLAUDE.md 与 Cursor 规则"
         ChkFixAcl         = "修复 Windows DSH 沙箱 ACL (Win32 5)"
-        ChkStandalone     = "拷贝独立脚本（未装全局插件时用）"
+        ChkStandalone     = "拷贝独立脚本"
         BtnInitWs         = "初始化工作区"
         CardActiveTitle   = "默认执行通道（DSH Headless）"
         LblActiveCh       = "当前默认通道:"
@@ -391,11 +439,12 @@ $script:i18n = @{
         BtnSaveProfile    = "加密保存"
         BtnDeleteProfile  = "删除配置"
         BtnValidate       = "离线校验"
-        CardLocksTitle    = "工作区活跃目录锁（_collab/REGISTRY.json）"
-        BtnRefreshLocks   = "刷新锁表"
+        CardLocksTitle    = "实时协作监控（STATUS.md + 目录锁 + 交接流）"
+        ChkAutoRefresh    = "自动刷新 (3秒)"
+        BtnRefreshLocks   = "立即刷新"
         BtnForceRelease   = "强制释放选中锁"
         BtnRunTests       = "运行自动化压测"
-        LocksHint         = "刷新为严格只读操作；仅当某个 Agent 异常崩溃残留死锁时再使用「强制释放」。"
+        LocksHint         = "严格只读实时监控：一眼确认各对话是否读/改最新 STATUS.md、分片状态与活动锁。"
         CardDoctorTitle   = "本机环境体检（Doctor）"
         BtnRunDoctor      = "运行体检"
         StatusReady       = "就绪"
@@ -468,11 +517,17 @@ try {
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Multi-Agent Collab Control Center"
-        Width="860" Height="680" MinWidth="800" MinHeight="620"
+        Width="780" Height="560" MinWidth="700" MinHeight="500"
+        WindowStyle="None" ResizeMode="CanResize"
         WindowStartupLocation="CenterScreen"
+        UseLayoutRounding="True" SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="ClearType"
         Background="{DynamicResource WindowBg}"
         Foreground="{DynamicResource PrimaryText}"
-        FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="13">
+        FontFamily="Segoe UI Variable, Segoe UI, Microsoft YaHei UI" FontSize="12.5">
+  <WindowChrome.WindowChrome>
+    <WindowChrome CaptionHeight="48" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="10" UseAeroCaptionButtons="False"/>
+  </WindowChrome.WindowChrome>
   <Window.Resources>
     <SolidColorBrush x:Key="WindowBg" Color="#F3F6FA"/>
     <SolidColorBrush x:Key="HeaderBg" Color="#FFFFFF"/>
@@ -498,9 +553,53 @@ try {
       <Setter Property="Background" Value="{DynamicResource CardBg}"/>
       <Setter Property="BorderBrush" Value="{DynamicResource CardBorder}"/>
       <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="CornerRadius" Value="10"/>
-      <Setter Property="Padding" Value="16"/>
-      <Setter Property="Margin" Value="0,0,0,12"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Padding" Value="13,11"/>
+      <Setter Property="Margin" Value="0,0,0,10"/>
+    </Style>
+
+    <Style x:Key="CaptionBtn" TargetType="Button">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{DynamicResource SecondaryText}"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Width" Value="30"/>
+      <Setter Property="Height" Value="26"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="5">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="{DynamicResource SubtleBtnBg}"/>
+                <Setter Property="Foreground" Value="{DynamicResource PrimaryText}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="CloseCaptionBtn" TargetType="Button" BasedOn="{StaticResource CaptionBtn}">
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="5">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="{DynamicResource DangerBg}"/>
+                <Setter Property="Foreground" Value="#FFFFFF"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
     </Style>
 
     <Style x:Key="PrimaryBtn" TargetType="Button">
@@ -618,6 +717,7 @@ try {
     </Style>
   </Window.Resources>
 
+  <Border BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" Background="{DynamicResource WindowBg}">
   <Grid>
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/>
@@ -625,30 +725,32 @@ try {
       <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
 
-    <!-- Header -->
-    <Border Grid.Row="0" Background="{DynamicResource HeaderBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,0,0,1" Padding="18,12">
+    <!-- Borderless Draggable Header -->
+    <Border Grid.Row="0" Background="{DynamicResource HeaderBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,0,0,1" Padding="14,9">
       <DockPanel LastChildFill="False">
         <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-          <Image x:Name="ImgHeaderIcon" Width="32" Height="32" Margin="0,0,12,0" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
+          <Image x:Name="ImgHeaderIcon" Width="26" Height="26" Margin="0,0,10,0" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
           <StackPanel Orientation="Vertical" VerticalAlignment="Center">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-              <TextBlock Text="Multi-Agent Collab" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource PrimaryText}" VerticalAlignment="Center"/>
-              <Border Background="{DynamicResource BadgeBg}" CornerRadius="10" Padding="8,2" Margin="10,0,0,0" VerticalAlignment="Center">
-                <TextBlock x:Name="TxtVersionBadge" Text="v3.0.1" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource BadgeText}"/>
+              <TextBlock Text="Multi-Agent Collab" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource PrimaryText}" VerticalAlignment="Center"/>
+              <Border Background="{DynamicResource BadgeBg}" CornerRadius="8" Padding="7,1" Margin="8,0,0,0" VerticalAlignment="Center">
+                <TextBlock x:Name="TxtVersionBadge" Text="v3.1.0" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource BadgeText}"/>
               </Border>
             </StackPanel>
-            <TextBlock x:Name="TxtAppSubtitle" Text="Unified Multi-Host Setup, Relay APIs &amp; Mutex Lock Monitor" FontSize="12" Foreground="{DynamicResource SecondaryText}" Margin="0,2,0,0"/>
+            <TextBlock x:Name="TxtAppSubtitle" Text="Unified Multi-Host Setup, Relay APIs &amp; Live Collab Monitor" FontSize="11" Foreground="{DynamicResource SecondaryText}" Margin="0,1,0,0"/>
           </StackPanel>
         </StackPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-          <Button x:Name="BtnToggleLang" Style="{StaticResource SubtleBtn}" Content="中文" Margin="0,0,8,0" MinWidth="64"/>
-          <Button x:Name="BtnToggleTheme" Style="{StaticResource SubtleBtn}" Content="Dark" MinWidth="68"/>
+          <Button x:Name="BtnToggleLang" Style="{StaticResource SubtleBtn}" WindowChrome.IsHitTestVisibleInChrome="True" Content="中文" Padding="10,4" FontSize="11.5" Margin="0,0,6,0" MinWidth="50"/>
+          <Button x:Name="BtnToggleTheme" Style="{StaticResource SubtleBtn}" WindowChrome.IsHitTestVisibleInChrome="True" Content="Dark" Padding="10,4" FontSize="11.5" Margin="0,0,8,0" MinWidth="52"/>
+          <Button x:Name="BtnWinMin" Style="{StaticResource CaptionBtn}" Content="&#x2014;" ToolTip="Minimize" Margin="0,0,2,0"/>
+          <Button x:Name="BtnWinClose" Style="{StaticResource CloseCaptionBtn}" Content="&#x2715;" ToolTip="Close"/>
         </StackPanel>
       </DockPanel>
     </Border>
 
     <!-- Main Tabs -->
-    <TabControl x:Name="MainTabs" Grid.Row="1" Background="Transparent" BorderThickness="0" Margin="16,10,16,8">
+    <TabControl x:Name="MainTabs" Grid.Row="1" Background="Transparent" BorderThickness="0" Margin="12,6,12,6">
 
       <!-- TAB 1: Deploy & Setup -->
       <TabItem x:Name="TabDeploy" Header="Deploy &amp; Setup">
@@ -700,27 +802,37 @@ try {
                   <Button x:Name="BtnBrowseWs" Grid.Column="2" Style="{StaticResource SubtleBtn}" Content="Browse..."/>
                 </Grid>
 
-                <Grid Margin="0,0,0,10">
+                <Grid Margin="0,0,0,8">
                   <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="110"/>
+                    <ColumnDefinition Width="100"/>
                     <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="90"/>
-                    <ColumnDefinition Width="140"/>
+                    <ColumnDefinition Width="82"/>
+                    <ColumnDefinition Width="125"/>
                   </Grid.ColumnDefinitions>
                   <TextBlock x:Name="LblMode" Grid.Column="0" Text="Mode:" VerticalAlignment="Center"/>
-                  <ComboBox x:Name="CmbInitMode" Grid.Column="1" Margin="0,0,14,0" Padding="6,4"/>
+                  <ComboBox x:Name="CmbInitMode" Grid.Column="1" Margin="0,0,12,0" Padding="6,3"/>
                   <TextBlock x:Name="LblTplLang" Grid.Column="2" Text="Templates:" VerticalAlignment="Center"/>
-                  <ComboBox x:Name="CmbInitLang" Grid.Column="3" Padding="6,4"/>
+                  <ComboBox x:Name="CmbInitLang" Grid.Column="3" Padding="6,3"/>
                 </Grid>
 
-                <WrapPanel Margin="0,0,0,12">
-                  <CheckBox x:Name="ChkGitIgnore" Content="Auto-update .gitignore" IsChecked="True" Margin="0,0,16,4"/>
-                  <CheckBox x:Name="ChkFixAcl" Content="Fix Windows DSH ACL (Win32 5)" Margin="0,0,16,4"/>
+                <Grid Margin="0,0,0,8">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="100"/>
+                    <ColumnDefinition Width="*"/>
+                  </Grid.ColumnDefinitions>
+                  <TextBlock x:Name="LblPolicy" Grid.Column="0" Text="Dispatch Policy:" VerticalAlignment="Center"/>
+                  <ComboBox x:Name="CmbDispatchPolicy" Grid.Column="1" Padding="6,3"/>
+                </Grid>
+
+                <WrapPanel Margin="0,0,0,8">
+                  <CheckBox x:Name="ChkGitIgnore" Content="Auto-update .gitignore" IsChecked="True" Margin="0,0,14,4"/>
+                  <CheckBox x:Name="ChkWriteIdeRules" Content="Also write CLAUDE.md &amp; Cursor rule" Margin="0,0,14,4"/>
+                  <CheckBox x:Name="ChkFixAcl" Content="Fix Windows DSH ACL (Win32 5)" Margin="0,0,14,4"/>
                   <CheckBox x:Name="ChkStandalone" Content="Copy standalone scripts" Margin="0,0,0,4"/>
                 </WrapPanel>
 
-                <Button x:Name="BtnInitWs" Style="{StaticResource PrimaryBtn}" Content="Initialize Workspace" HorizontalAlignment="Left" Margin="0,0,0,10"/>
-                <TextBox x:Name="TxtDeployLog" Height="115" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="{DynamicResource LogBg}" FontFamily="Consolas" FontSize="11.5" VerticalContentAlignment="Top"/>
+                <Button x:Name="BtnInitWs" Style="{StaticResource PrimaryBtn}" Content="Initialize Workspace" HorizontalAlignment="Left" Margin="0,0,0,8"/>
+                <TextBox x:Name="TxtDeployLog" Height="82" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="{DynamicResource LogBg}" FontFamily="Consolas" FontSize="11" VerticalContentAlignment="Top"/>
               </StackPanel>
             </Border>
           </StackPanel>
@@ -827,31 +939,37 @@ try {
         </ScrollViewer>
       </TabItem>
 
-      <!-- TAB 3: Workspace Locks -->
-      <TabItem x:Name="TabLocks" Header="Workspace Locks">
-        <Border Style="{StaticResource CardStyle}" Margin="0,10,0,0">
+      <!-- TAB 3: Live Collab Monitor -->
+      <TabItem x:Name="TabLocks" Header="Collab Monitor">
+        <Border Style="{StaticResource CardStyle}" Margin="0,8,0,0">
           <DockPanel>
-            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-              <TextBlock x:Name="TxtCardLocksTitle" Text="Active Directory Locks" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/>
-              <Grid Margin="0,0,0,8">
+            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+              <DockPanel LastChildFill="False" Margin="0,0,0,6">
+                <TextBlock x:Name="TxtCardLocksTitle" DockPanel.Dock="Left" Text="Live Collab Monitor" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <CheckBox x:Name="ChkAutoRefreshLocks" DockPanel.Dock="Right" Content="Auto-refresh (3s)" IsChecked="True" VerticalAlignment="Center" FontSize="11.5"/>
+              </DockPanel>
+              <Grid Margin="0,0,0,6">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="*"/>
                   <ColumnDefinition Width="Auto"/>
                   <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <TextBox x:Name="TxtLocksWs" Grid.Column="0" Margin="0,0,8,0"/>
-                <Button x:Name="BtnBrowseLocksWs" Grid.Column="1" Style="{StaticResource SubtleBtn}" Content="Browse..." Margin="0,0,8,0"/>
-                <Button x:Name="BtnRefreshLocks" Grid.Column="2" Style="{StaticResource PrimaryBtn}" Content="Refresh Locks"/>
+                <TextBox x:Name="TxtLocksWs" Grid.Column="0" Margin="0,0,6,0"/>
+                <Button x:Name="BtnBrowseLocksWs" Grid.Column="1" Style="{StaticResource SubtleBtn}" Content="Browse..." Margin="0,0,6,0"/>
+                <Button x:Name="BtnRefreshLocks" Grid.Column="2" Style="{StaticResource PrimaryBtn}" Content="Refresh"/>
               </Grid>
-              <TextBlock x:Name="TxtLocksHint" Text="Read-only inspection." FontSize="11.5" Foreground="{DynamicResource SecondaryText}"/>
+              <Border Background="{DynamicResource LogBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="6" Padding="8,5" Margin="0,0,0,4">
+                <TextBlock x:Name="TxtStatusFreshness" Text="STATUS.md: select a workspace to inspect live freshness." FontSize="11.5" Foreground="{DynamicResource PrimaryText}" TextTrimming="CharacterEllipsis"/>
+              </Border>
+              <TextBlock x:Name="TxtLocksHint" Text="Read-only live monitor." FontSize="11" Foreground="{DynamicResource SecondaryText}"/>
             </StackPanel>
 
-            <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
-              <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                <Button x:Name="BtnForceRelease" Style="{StaticResource DangerBtn}" Content="Force Release Selected" Margin="0,0,8,0"/>
+            <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+              <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                <Button x:Name="BtnForceRelease" Style="{StaticResource DangerBtn}" Content="Force Release Lock" Margin="0,0,8,0"/>
                 <Button x:Name="BtnRunTests" Style="{StaticResource SubtleBtn}" Content="Run Test Suite"/>
               </StackPanel>
-              <TextBox x:Name="TxtLocksLog" Height="85" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="{DynamicResource LogBg}" FontFamily="Consolas" FontSize="11.5" VerticalContentAlignment="Top"/>
+              <TextBox x:Name="TxtLocksLog" Height="96" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="{DynamicResource LogBg}" FontFamily="Consolas" FontSize="11" VerticalContentAlignment="Top"/>
             </StackPanel>
 
             <DataGrid x:Name="GridLocks" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single"
@@ -900,13 +1018,14 @@ try {
     </TabControl>
 
     <!-- Footer Status Bar -->
-    <Border Grid.Row="2" Background="{DynamicResource HeaderBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,1,0,0" Padding="16,7">
+    <Border Grid.Row="2" Background="{DynamicResource HeaderBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="0,1,0,0" Padding="14,5">
       <DockPanel LastChildFill="True">
-        <TextBlock x:Name="TxtFooterConfig" DockPanel.Dock="Right" FontSize="11" Foreground="{DynamicResource SecondaryText}" VerticalAlignment="Center"/>
-        <TextBlock x:Name="TxtFooterStatus" FontSize="12" Foreground="{DynamicResource SecondaryText}" VerticalAlignment="Center" Text="Ready"/>
+        <TextBlock x:Name="TxtFooterConfig" DockPanel.Dock="Right" FontSize="10.5" Foreground="{DynamicResource SecondaryText}" VerticalAlignment="Center"/>
+        <TextBlock x:Name="TxtFooterStatus" FontSize="11.5" Foreground="{DynamicResource SecondaryText}" VerticalAlignment="Center" Text="Ready"/>
       </DockPanel>
     </Border>
   </Grid>
+  </Border>
 </Window>
 "@
 
@@ -914,19 +1033,19 @@ $window = [Windows.Markup.XamlReader]::Parse($xaml)
 
 # Bind controls
 $ctrlNames = @(
-    "ImgHeaderIcon", "TxtVersionBadge", "TxtAppSubtitle", "BtnToggleLang", "BtnToggleTheme", "MainTabs",
+    "ImgHeaderIcon", "TxtVersionBadge", "TxtAppSubtitle", "BtnToggleLang", "BtnToggleTheme", "BtnWinMin", "BtnWinClose", "MainTabs",
     "TabDeploy", "TabEndpoints", "TabLocks", "TabDoctor",
     "TxtCardHostsTitle", "TxtCardHostsDesc", "ChkHostAntigravity", "LblHostAntigravity",
     "ChkHostClaude", "LblHostClaude", "ChkHostCodex", "LblHostCodex", "ChkHostCursor", "LblHostCursor",
     "BtnInstallHosts", "BtnUninstallHosts", "BtnRefreshHosts",
     "TxtCardWsTitle", "LblWsPath", "TxtWsPath", "BtnBrowseWs", "LblMode", "CmbInitMode",
-    "LblTplLang", "CmbInitLang", "ChkGitIgnore", "ChkFixAcl", "ChkStandalone", "BtnInitWs", "TxtDeployLog",
+    "LblPolicy", "CmbDispatchPolicy", "LblTplLang", "CmbInitLang", "ChkGitIgnore", "ChkWriteIdeRules", "ChkFixAcl", "ChkStandalone", "BtnInitWs", "TxtDeployLog",
     "TxtCardActiveTitle", "LblActiveCh", "CmbActiveChannel", "BtnSetDefaultCh",
     "TxtCardRelayTitle", "LstProfiles", "BtnNewProfile", "LblProfName", "TxtProfName",
     "LblProtocol", "CmbProtocol", "LblBaseUrl", "TxtBaseUrl", "LblApiKey", "PwdApiKey", "TxtApiKeyPlain",
     "ChkShowKey", "LblKeyHint", "LblModel", "CmbModel", "BtnFetchModels",
     "BtnSaveProfile", "BtnDeleteProfile", "BtnValidateProfile",
-    "TxtCardLocksTitle", "TxtLocksWs", "BtnBrowseLocksWs", "BtnRefreshLocks", "TxtLocksHint",
+    "TxtCardLocksTitle", "ChkAutoRefreshLocks", "TxtLocksWs", "BtnBrowseLocksWs", "BtnRefreshLocks", "TxtStatusFreshness", "TxtLocksHint",
     "GridLocks", "BtnForceRelease", "BtnRunTests", "TxtLocksLog",
     "TxtCardDoctorTitle", "BtnRunDoctor", "GridDoctor",
     "TxtFooterStatus", "TxtFooterConfig"
@@ -982,6 +1101,10 @@ function Apply-Theme {
         $window.Resources[$k] = $bc.ConvertFromString($palette[$k])
     }
     $ui["BtnToggleTheme"].Content = if ($ThemeName -eq "light") { T "ThemeToDark" } else { T "ThemeToLight" }
+    try {
+        $hwnd = (New-Object System.Windows.Interop.WindowInteropHelper($window)).Handle
+        [MacNativeUi]::ApplyWin11Frame($hwnd, ($ThemeName -eq "dark"))
+    } catch {}
 }
 
 function Refresh-EndpointLists {
@@ -1026,8 +1149,10 @@ function Apply-Language {
     $ui["LblWsPath"].Text = T "LblWsPath"
     $ui["BtnBrowseWs"].Content = T "BtnBrowse"
     $ui["LblMode"].Text = T "LblMode"
+    $ui["LblPolicy"].Text = T "LblPolicy"
     $ui["LblTplLang"].Text = T "LblTplLang"
     $ui["ChkGitIgnore"].Content = T "ChkGitIgnore"
+    $ui["ChkWriteIdeRules"].Content = T "ChkWriteIdeRules"
     $ui["ChkFixAcl"].Content = T "ChkFixAcl"
     $ui["ChkStandalone"].Content = T "ChkStandalone"
     $ui["BtnInitWs"].Content = T "BtnInitWs"
@@ -1037,6 +1162,12 @@ function Apply-Language {
     [void]$ui["CmbInitMode"].Items.Add((T "ModeFull"))
     [void]$ui["CmbInitMode"].Items.Add((T "ModeMulti"))
     $ui["CmbInitMode"].SelectedIndex = $prevModeIdx
+
+    $prevPolicyIdx = if ($ui["CmbDispatchPolicy"].SelectedIndex -ge 0) { $ui["CmbDispatchPolicy"].SelectedIndex } else { 0 }
+    $ui["CmbDispatchPolicy"].Items.Clear()
+    [void]$ui["CmbDispatchPolicy"].Items.Add((T "PolicyBalanced"))
+    [void]$ui["CmbDispatchPolicy"].Items.Add((T "PolicyQuotaSaver"))
+    $ui["CmbDispatchPolicy"].SelectedIndex = $prevPolicyIdx
 
     $prevLangIdx = if ($ui["CmbInitLang"].SelectedIndex -ge 0) { $ui["CmbInitLang"].SelectedIndex } else { 0 }
     $ui["CmbInitLang"].Items.Clear()
@@ -1063,6 +1194,7 @@ function Apply-Language {
     $ui["BtnValidateProfile"].Content = T "BtnValidate"
 
     $ui["TxtCardLocksTitle"].Text = T "CardLocksTitle"
+    $ui["ChkAutoRefreshLocks"].Content = T "ChkAutoRefresh"
     $ui["BtnBrowseLocksWs"].Content = T "BtnBrowse"
     $ui["BtnRefreshLocks"].Content = T "BtnRefreshLocks"
     $ui["TxtLocksHint"].Text = T "LocksHint"
@@ -1109,12 +1241,54 @@ function Refresh-LocksGrid {
     $rows = New-Object System.Collections.Generic.List[object]
     if ([string]::IsNullOrWhiteSpace($ws) -or (-not (Test-Path -LiteralPath $ws))) {
         $ui["GridLocks"].ItemsSource = $rows
+        $ui["TxtStatusFreshness"].Text = "STATUS.md: select a valid workspace folder."
         return
     }
-    $regPath = Join-Path (Join-Path $ws "_collab") "REGISTRY.json"
+    $collabDir = Join-Path $ws "_collab"
+    $statusPath = Join-Path $collabDir "STATUS.md"
+    if (Test-Path -LiteralPath $statusPath) {
+        try {
+            $sfi = Get-Item -LiteralPath $statusPath
+            $sLines = @([System.IO.File]::ReadAllLines($statusPath, $utf8NoBom) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) -and (-not $_.TrimStart().StartsWith("#")) } | Select-Object -First 1)
+            $snippet = if ($sLines.Count -gt 0) { $sLines[0].Trim() } else { "(empty)" }
+            if ($snippet.Length -gt 78) { $snippet = $snippet.Substring(0, 78) + "..." }
+            $ui["TxtStatusFreshness"].Text = "STATUS.md  [Updated $($sfi.LastWriteTime.ToString('MM-dd HH:mm:ss'))]  $snippet"
+        } catch {
+            $ui["TxtStatusFreshness"].Text = "STATUS.md: unable to read ($($_.Exception.Message))"
+        }
+    } else {
+        $ui["TxtStatusFreshness"].Text = "STATUS.md: not initialized in $ws"
+    }
+
+    # Build live _collab/ recent file & HANDOFF_LOG activity feed
+    $feedLines = New-Object System.Collections.Generic.List[string]
+    if (Test-Path -LiteralPath $collabDir) {
+        try {
+            $recentFiles = @(Get-ChildItem -LiteralPath $collabDir -Recurse -File -Filter "*.md" -ErrorAction SilentlyContinue |
+                Sort-Object LastWriteTime -Descending | Select-Object -First 5)
+            if ($recentFiles.Count -gt 0) {
+                [void]$feedLines.Add("[Recent _collab/*.md Updates]")
+                foreach ($rf in $recentFiles) {
+                    $rel = $rf.FullName.Substring($collabDir.TrimEnd('\').Length + 1).Replace('\', '/')
+                    [void]$feedLines.Add("  $($rf.LastWriteTime.ToString('MM-dd HH:mm:ss'))  _collab/$rel")
+                }
+            }
+            $handoffPath = Join-Path $collabDir "HANDOFF_LOG.md"
+            if (Test-Path -LiteralPath $handoffPath) {
+                $hLines = @([System.IO.File]::ReadAllLines($handoffPath, $utf8NoBom) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) -and (-not $_.TrimStart().StartsWith("#")) })
+                if ($hLines.Count -gt 0) {
+                    [void]$feedLines.Add("[Latest HANDOFF_LOG.md]")
+                    $tail = @($hLines | Select-Object -Last 4)
+                    foreach ($hl in $tail) { [void]$feedLines.Add("  $hl") }
+                }
+            }
+        } catch {}
+    }
+
+    $regPath = Join-Path $collabDir "REGISTRY.json"
     if (-not (Test-Path -LiteralPath $regPath)) {
         $ui["GridLocks"].ItemsSource = $rows
-        $ui["TxtLocksLog"].Text = "No _collab/REGISTRY.json found in $ws"
+        $ui["TxtLocksLog"].Text = if ($feedLines.Count -gt 0) { $feedLines -join "`n" } else { "No _collab/REGISTRY.json found in $ws" }
         return
     }
     try {
@@ -1150,7 +1324,12 @@ function Refresh-LocksGrid {
             })
         }
         $ui["GridLocks"].ItemsSource = $rows
-        $ui["TxtLocksLog"].Text = "Loaded $($rows.Count) lock entry(s) from $regPath (read-only)."
+        $summaryHdr = "[Locks: $($rows.Count) active @ $(Get-Date -Format 'HH:mm:ss')]"
+        if ($feedLines.Count -gt 0) {
+            $ui["TxtLocksLog"].Text = $summaryHdr + "`n" + ($feedLines -join "`n")
+        } else {
+            $ui["TxtLocksLog"].Text = "$summaryHdr (read-only)"
+        }
     } catch {
         $ui["GridLocks"].ItemsSource = $rows
         $ui["TxtLocksLog"].Text = "[LOCK ERROR] Corrupt REGISTRY.json: $($_.Exception.Message)"
@@ -1181,6 +1360,16 @@ function Pick-Folder {
 }
 
 # --- Event Wiring ---
+
+$window.Add_SourceInitialized({
+    try {
+        $hwnd = (New-Object System.Windows.Interop.WindowInteropHelper($window)).Handle
+        [MacNativeUi]::ApplyWin11Frame($hwnd, ($script:prefs.theme -eq "dark"))
+    } catch {}
+})
+
+$ui["BtnWinMin"].Add_Click({ $window.WindowState = [System.Windows.WindowState]::Minimized })
+$ui["BtnWinClose"].Add_Click({ $window.Close() })
 
 $ui["BtnToggleLang"].Add_Click({
     $next = if ($script:prefs.language -eq "en") { "zh" } else { "en" }
@@ -1252,8 +1441,10 @@ $ui["BtnInitWs"].Add_Click({
     }
     $modeArg = if ($ui["CmbInitMode"].SelectedIndex -eq 1) { "multi-session" } else { "full" }
     $langArg = switch ($ui["CmbInitLang"].SelectedIndex) { 1 { "en" } 2 { "zh" } default { "auto" } }
-    $splat = @{ TargetDir = $target; Mode = $modeArg; Language = $langArg }
+    $policyArg = if ($ui["CmbDispatchPolicy"].SelectedIndex -eq 1) { "quota-saver" } else { "balanced" }
+    $splat = @{ TargetDir = $target; Mode = $modeArg; Language = $langArg; DispatchPolicy = $policyArg }
     if (-not $ui["ChkGitIgnore"].IsChecked) { $splat["SkipGitIgnore"] = $true }
+    if ($ui["ChkWriteIdeRules"].IsChecked) { $splat["WriteIdeRules"] = $true }
     if ($ui["ChkFixAcl"].IsChecked) { $splat["FixWindowsAcl"] = $true }
     if ($ui["ChkStandalone"].IsChecked -and $modeArg -eq "full") { $splat["IncludeGeminiRule"] = $true }
 
@@ -1513,6 +1704,8 @@ if ($SmokeTest) {
     Apply-Theme -ThemeName "light"
     if ($ui["MainTabs"].Items.Count -ne 4) { throw "Expected 4 tabs" }
     if ($null -eq $window.Icon) { throw "Window icon failed to load from assets/app.ico" }
+    if ($window.WindowStyle -ne [System.Windows.WindowStyle]::None) { throw "Expected borderless WindowStyle=None" }
+    if ($ui["CmbDispatchPolicy"].Items.Count -ne 2) { throw "Expected 2 dispatch policies" }
 
     $c1 = @(Get-ModelListEndpointCandidates -Protocol "openai-completions" -BaseUrl "https://relay.example.com/v1/")
     if ($c1[0] -ne "https://relay.example.com/v1/models") { throw "OpenAI URL builder failed" }
@@ -1532,8 +1725,20 @@ if ($SmokeTest) {
     exit 0
 }
 
+$script:liveTimer = New-Object System.Windows.Threading.DispatcherTimer
+$script:liveTimer.Interval = [TimeSpan]::FromSeconds(3)
+$script:liveTimer.Add_Tick({
+    if (($ui["MainTabs"].SelectedIndex -eq 2) -and $ui["ChkAutoRefreshLocks"].IsChecked) {
+        Refresh-LocksGrid
+    }
+})
+$window.Add_Closing({
+    if ($script:liveTimer) { $script:liveTimer.Stop() }
+})
+
 Refresh-HostDetection
 Run-DoctorCheck
 if (-not [string]::IsNullOrWhiteSpace($ui["TxtLocksWs"].Text)) { Refresh-LocksGrid }
+$script:liveTimer.Start()
 
 [void]$window.ShowDialog()

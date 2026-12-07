@@ -1,25 +1,28 @@
 # Multi-Agent & Multi-Session Collaboration Protocol (`{{WORKSPACE_NAME}}`)
 
-This workspace supports concurrent collaboration across **multiple sessions** and **multiple AI coding agents** (e.g., Antigravity, DeepSeek Harness / DSH, Claude Code, Codex, Gemini CLI):
-- **Coordinator**: Architecture decisions, directory lock coordination, task decomposition, code review, and consolidating `_collab/STATUS.md`.
-- **Executor**: Heavy codebase sweeps, log analysis, multi-file implementation, iterative build/test loops, and executing scoped task orders in `_collab/tasks/`.
+This workspace supports **automatic multi-session synchronization** and **optional multi-agent execution** across Antigravity, DeepSeek Harness (DSH), Claude Code, Codex CLI, Cursor, and Gemini CLI.
 
 ## Shared Source of Truth (`_collab/`)
 
 | Path | Role |
 | :--- | :--- |
-| `_collab/STATUS.md` | Compact global project state (≤ 150 lines). Consolidated by Coordinator; read before starting work. |
+| `_collab/STATUS.md` | Compact global project state (≤ 150 lines). Read automatically before editing. |
 | `_collab/REGISTRY.json` | Active session registry & mutex-backed directory lock leases (prevents concurrent write collisions). |
 | `_collab/state/<session>.md` | Per-session status shard (use when multiple sessions work in parallel instead of overwriting `STATUS.md`). |
 | `_collab/HANDOFF_LOG.md` | Append-only chronological handoff log. |
-| `_collab/tasks/T-xxx.md` | Scoped task orders issued by Coordinator. |
-| `_collab/reports/T-xxx_report.md` | Concise execution reports (≤ 40 lines) written by Executor. |
+| `_collab/tasks/T-xxx.md` | Scoped task orders for headless executor dispatch. |
+| `_collab/reports/T-xxx_report.md` | Concise execution reports (≤ 40 lines) written by executors. |
 
-## Mandatory Rules (All Agents & Sessions)
+## Mandatory Rules (Auto-Active for Every Session)
 
-1. **Read & check locks first**: Always read `_collab/STATUS.md` and check `_collab/REGISTRY.json` before modifying files. Never touch paths locked by another active session.
-2. **No concurrent `STATUS.md` clobbering**: Parallel sub-sessions and executors must write their own `_collab/state/<session>.md` shard and `_collab/reports/T-xxx_report.md`, leaving global `_collab/STATUS.md` consolidation to the Coordinator (unless explicitly authorized in `Allowed Paths`).
-3. **Respect scope boundaries**: When executing `_collab/tasks/T-xxx.md`, ONLY modify files within its declared `Allowed Paths`.
-4. **Write concise reports**: Keep `_collab/reports/T-xxx_report.md` under ~40 lines (summary, exact modified files, verification command & result, open risks/blockers) and append one brief entry to `_collab/HANDOFF_LOG.md`.
-5. **No secret leakage**: Never write API keys, tokens, or passwords into `_collab/` or tracked source files.
-6. **Avoid workspace clutter**: Place temporary scripts inside `_collab/tmp/` rather than workspace root.
+1. **Auto-sync on turn 1**: Before modifying files, read `_collab/STATUS.md` and check `_collab/REGISTRY.json` without waiting for the user to remind you. Never edit paths locked by another active session.
+2. **Mandatory 1-line sync receipt**: Whenever you read or update `_collab/` files, include one compact receipt line at the end of your reply:
+   `[Collab] Synced STATUS.md | Locks: <N active or none> | Updated: <file(s) or none>`
+3. **No concurrent `STATUS.md` clobbering**: Parallel sessions and executors write `_collab/state/<session>.md` and `_collab/reports/T-xxx_report.md`; only the Coordinator (or a solo session) consolidates `_collab/STATUS.md`.
+4. **Update on completion**: After finishing changes, update `_collab/state/<session>.md` (or `_collab/STATUS.md`), append one brief line to `_collab/HANDOFF_LOG.md`, and release any claimed lock.
+5. **Respect scope boundaries**: When executing `_collab/tasks/T-xxx.md`, ONLY modify files within its declared `Allowed Paths` and keep `_collab/reports/T-xxx_report.md` under ~40 lines.
+6. **No secret leakage & clean root**: Never write API keys, tokens, or passwords into `_collab/` or tracked files. Put temporary scripts in `_collab/tmp/`.
+
+## Dispatch Policy
+
+{{DISPATCH_POLICY_BLOCK}}

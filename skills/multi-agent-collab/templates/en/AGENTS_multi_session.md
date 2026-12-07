@@ -25,10 +25,11 @@ This workspace supports **multiple concurrent agent conversations** working in p
    - Exit code `3` (`[LOCK CONFLICT]`): another active session holds an overlapping path — **do NOT edit those files**.
    - Exit code `4` (`[LOCK ERROR]`): `REGISTRY.json` is corrupt (fail-closed protection) — stop and ask the user to inspect it.
    - To renew a long-running lock: `_collab\lock_manager.ps1 -Action renew -SessionId "<session-id>" -OwnerToken "<token>"`.
-3. **Write sharded progress + append handoff log**:
+3. **Write sharded progress + append handoff log + 1-line sync receipt**:
    - Write your session summary, modified files, verification output, and open risks to `_collab/state/<session-id>.md` (≤ 40 lines).
    - Append one brief entry to `_collab/HANDOFF_LOG.md`.
    - Consolidate `_collab/state/*.md` into `_collab/STATUS.md` only when no other session is concurrently editing it (or when asked).
+   - Include a 1-line sync receipt at the end of your reply: `[Collab] Synced STATUS.md | Locks: <N active or none> | Updated: <file(s) or none>`.
 4. **Release lock with your owner token when done**:
    ```powershell
    powershell -NoProfile -ExecutionPolicy Bypass -File _collab\lock_manager.ps1 -Action release -SessionId "<session-id>" -OwnerToken "<token>"
