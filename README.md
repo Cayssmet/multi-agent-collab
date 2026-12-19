@@ -2,6 +2,8 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
+> **Linux / macOS / Remote-SSH Edition**: This `main` branch is the **Windows PowerShell + Fluent WPF Control Center** edition (`multi-agent-collab`). If you are on **Linux, macOS, or Antigravity Remote-SSH** and want a pure POSIX + zero-dependency Python DeepSeek MCP executor (no `.ps1`/`.cmd`/`.exe`), switch to the [`linux-ssh-mcp` branch](https://github.com/Cayssmet/multi-agent-collab/tree/linux-ssh-mcp).
+
 Safely run **multiple parallel AI coding sessions** and **multi-agent workflows** (**Antigravity**, **DeepSeek Harness / DSH**, **Claude Code**, **Codex CLI**, **Cursor**, **Gemini CLI**) in the same Windows workspace without file overwrites, context blowups, or chaotic deployments.
 
 ---

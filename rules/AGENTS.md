@@ -1,3 +1,6 @@
+---
+trigger: always_on
+---
 # Multi-Agent Collab Auto-Sync Rule (Global Always-On)
 
 **Activation gate**: Apply this rule **only** when the active workspace root contains `_collab/STATUS.md` or `_collab/REGISTRY.json`. If neither file exists, ignore this rule completely.

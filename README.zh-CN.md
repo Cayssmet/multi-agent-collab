@@ -2,6 +2,8 @@
 
 [English](README.md) | **简体中文**
 
+> **Linux / macOS / Remote-SSH 版本**：当前 `main` 分支为 **Windows PowerShell + Fluent WPF 控制中心**版本（`multi-agent-collab`）。如果你在 **Linux、macOS 或 Antigravity Remote-SSH** 环境下，需要纯 POSIX + 零依赖 Python 的 DeepSeek MCP 执行器（不含 `.ps1`/`.cmd`/`.exe`），请切换至 [`linux-ssh-mcp` 分支](https://github.com/Cayssmet/multi-agent-collab/tree/linux-ssh-mcp)。
+
 专为 Windows 工作区打造的**同目录多对话防撞车 + 多 Agent 协同框架**，支持 **Antigravity**、**DeepSeek Harness (DSH)**、**Claude Code**、**Codex CLI**、**Cursor** 与 **Gemini CLI**。提供统一入口 `setup.cmd` 与现代化原生 **Fluent WPF 控制中心**（中英双语 + 浅色/深色主题）。
 
 ---
