@@ -1,0 +1,11 @@
+{
+  "name": "deepseek-executor",
+  "displayName": "DeepSeek Flash Executor",
+  "version": "1.1.0",
+  "description": "Cross-platform Antigravity plugin pairing Gemini as Lead Orchestrator with DeepSeek V4.1 Flash (deepseek-flash) via a zero-dependency local MCP worker: true parallel execution, workdir/allowed_paths write sandboxing, Git delta & scope auditing, reasoning_content support, and stateful resume_task_id rework.",
+  "suggestedPrompts": [
+    "帮我规划一个项目架构，并派给 DeepSeek Flash 实现代码和单测",
+    "用 DeepSeek Flash 并行排查并修复工作区里的报错",
+    "拆解需求并调度 DeepSeek Flash 完成代码重构与验收"
+  ]
+}

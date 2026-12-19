@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "worker": {
+      "command": "python3",
+      "args": [
+        "scripts/deepseek_mcp_server.py"
+      ]
+    }
+  }
+}
