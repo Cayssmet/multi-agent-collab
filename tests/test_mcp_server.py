@@ -208,10 +208,9 @@ class TestDeepSeekMcpServer(unittest.TestCase):
                 },
             ]
 
-            with (
-                mock.patch.object(srv, "load_config", return_value=("k", "https://api.deepseek.com", "deepseek-flash")),
-                mock.patch.object(srv, "call_deepseek_chat", side_effect=responses),
-            ):
+            with mock.patch.object(
+                srv, "load_config", return_value=("k", "https://api.deepseek.com", "deepseek-flash")
+            ), mock.patch.object(srv, "call_deepseek_chat", side_effect=responses):
                 report = srv.execute_delegated_task(
                     {
                         "task": "Update src/app.py",
@@ -279,10 +278,9 @@ class TestDeepSeekMcpServer(unittest.TestCase):
                     ],
                 }
 
-            with (
-                mock.patch.object(srv, "load_config", return_value=("k", "https://api.deepseek.com", "deepseek-flash")),
-                mock.patch.object(srv, "call_deepseek_chat", side_effect=fake_chat),
-            ):
+            with mock.patch.object(
+                srv, "load_config", return_value=("k", "https://api.deepseek.com", "deepseek-flash")
+            ), mock.patch.object(srv, "call_deepseek_chat", side_effect=fake_chat):
                 rep1 = srv.execute_delegated_task(
                     {"task": "Check hello.txt", "workdir": str(workdir)}
                 )
